@@ -1,0 +1,12 @@
+__pycache__/
+*.py[cod]
+.venv/
+.env
+.env.*
+output/
+outputs/
+*.ogg
+*.mp3
+*.mp4
+*.pptx
+*.log

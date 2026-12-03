@@ -1,0 +1,28 @@
+/* Local fonts and restrained dark surfaces; no external dependencies. */
+@media screen {
+:root{--bg:#171a20;--panel:#20252d;--line:#343d4b;--muted:#a4afbf;--blue:#9cbfff}
+body{font-family:system-ui,-apple-system,"Segoe UI","Microsoft YaHei",sans-serif;color:#e5ebf5;background:#171a20}
+header{gap:10px;padding:20px 26px;min-height:94px;height:auto;justify-content:flex-start;flex-wrap:wrap}
+header>div:first-child{margin-right:auto;min-width:240px}header h1{font-weight:650;letter-spacing:.015em;line-height:1.5}header small{display:block;margin-top:5px;font-size:12px;color:#9aa9bd}
+header>.badge{display:inline-flex;align-items:center;justify-content:center;min-height:38px;padding:8px 14px;border:1px solid #3b4960;background:#283449;border-radius:9px;text-decoration:none;white-space:nowrap;font-weight:500}
+header>.badge:hover{background:#344660;border-color:#6586b2}
+main{gap:16px;padding:0 18px 16px}.panel{border-color:#343d4b;border-radius:14px;box-shadow:0 5px 20px #080b1024}.left,.right,.paper{min-width:0}
+.tabs{padding:14px 20px;gap:7px;background:#222832}.tabs button,.video-head button{min-height:40px;padding:8px 15px;font-weight:500;border:1px solid transparent}
+button.active{background:#30415d;border-color:#435d82;color:#b5d0ff}button:hover{background:#303c4e;color:#eff5ff}
+button:focus-visible,a:focus-visible{outline:2px solid #9cbfff;outline-offset:3px}
+.paper{padding:28px 30px}.paper h2{line-height:1.5;letter-spacing:.01em}.paper h3{margin-top:30px;line-height:1.55}.paper p{line-height:1.9}.paper>small:first-child{font-size:11px;letter-spacing:.13em;color:#8dabc8}
+.callout{border:1px solid #3e526e;border-left:3px solid #82adf0;border-radius:10px;background:#273347;padding:19px 22px;margin:22px 0}.callout b{color:#bbd3fa}
+.card{border:1px solid #3e4e5a;border-top:2px solid #6eab9d;border-radius:10px;background:#272e38;padding:18px}.cards{gap:14px}
+.stamp{display:inline-flex;align-items:center;min-height:32px;margin:4px 4px 4px 0;padding:4px 10px;border:1px solid #405575;border-radius:7px;background:#293952;color:#b2cefa;font-size:12px;font-variant-numeric:tabular-nums}
+.video-head{padding:12px 16px;border-bottom:1px solid #343d4b;background:#222832;gap:10px}.screen{background:#10141b}
+/* Status is text, not a fake button; all three items share a center line. */
+.video-foot{display:grid;grid-template-columns:minmax(0,1fr) auto auto;align-items:center;gap:10px;padding:10px 14px;min-height:60px;border-top:1px solid #343d4b;background:#222832;font-size:12px}
+.video-foot>#status{display:flex;align-items:center;min-height:36px;line-height:1.6;overflow-wrap:anywhere;color:#a7b6ca}
+.video-foot>a,.video-foot>button{display:inline-flex;align-items:center;justify-content:center;min-height:36px;margin:0;padding:7px 12px;line-height:20px;white-space:nowrap;border:1px solid #40506a;border-radius:8px;font:500 12px/20px system-ui,"Microsoft YaHei",sans-serif;text-decoration:none;background:#293447;color:#b5cdf2}
+.video-foot>a:hover,.video-foot>button:hover{background:#344761;border-color:#6789b7;color:#eef5ff}.video-foot>button:disabled{opacity:.55;cursor:wait}
+.timeline-head{padding:18px 20px 12px}.timeline-head h3{font-weight:650}.timeline-head>small{display:block;margin-top:5px;font-size:12px}.filters{gap:5px;flex-wrap:wrap}.filters button{min-height:32px;border:1px solid transparent}
+.events{padding:0 14px 16px}.event{padding:15px 12px;gap:14px;line-height:1.6;margin:2px 0}.event time{min-width:45px}.event small{display:block;margin-top:4px}.event.current{background:#2b3c56;border-color:#426087}.slide-img{border:1px solid #435064;border-radius:9px}
+.paper,.events{scrollbar-width:thin;scrollbar-color:#526176 transparent}
+@media(min-width:700px) and (max-width:1050px){header{padding:16px 18px}.paper{padding:20px}.video-foot{gap:7px;padding:9px 10px}.video-foot>a,.video-foot>button{padding:7px 9px}}
+@media(max-width:699px){header{padding:16px}header>div:first-child{width:100%;min-width:0}.paper{padding:18px}.video-foot{grid-template-columns:1fr auto}.video-foot>#status{grid-column:1/-1;min-height:0}.video-foot>a{justify-self:start}.video-foot>button{justify-self:end}.symbol-list{grid-template-columns:1fr}.symbol-list dd{margin-bottom:8px}}
+}
