@@ -55,9 +55,12 @@ if data.get('offset_verified') is False and data.get('has_computer'):
 build_highlights(ROOT,data,notes.read_text(encoding='utf8'))
 page=page.replace('<span class="badge">在线双路 · 本地学习资料</span>', '<a class="badge" href="highlights.html#print" target="_blank" rel="noopener" style="text-decoration:none">导出重点 PDF</a>')
 page=page.replace('</html>', '<script id="video-refresh-script">'+(Path(__file__).resolve().parent.parent/'assets/video-refresh.js').read_text(encoding='utf8')+'</script></html>')
+if (ROOT/'tablet.html').exists():
+    page=page.replace('</header>', '<a class="badge" href="tablet.html" download>导出平板网页</a></header>',1)
 if (ROOT/'slides.pptx').exists():
     page=page.replace('</header>', '<a class="badge" href="slides.pptx" download title="按抓取画面导出图片型 PPTX">导出课件 PPT</a></header>',1)
 page=page.replace('</style>', '</style><style id="classroom-polish">'+(Path(__file__).resolve().parent.parent/'assets/classroom-polish.css').read_text(encoding='utf-8-sig')+'</style>',1)
 page=page.replace('</html>', '<script id="classroom-resize">'+(Path(__file__).resolve().parent.parent/'assets/classroom-resize.js').read_text(encoding='utf-8-sig')+'</script></html>')
+page=page.replace('</html>', '<script id="classroom-themes">'+(Path(__file__).resolve().parent.parent/'assets/classroom-themes.js').read_text(encoding='utf-8-sig')+'</script></html>')
 (ROOT/'index.html').write_text(page,encoding='utf8')
 print(ROOT/'index.html')

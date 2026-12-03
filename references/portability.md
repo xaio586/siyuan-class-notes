@@ -1,5 +1,7 @@
 # 移植与安装
 
+新用户先读 [从零安装](../INSTALL.md)；桌面端具体目录、能力检查与浏览器连接见 [平台适配](platforms.md)。
+
 将 ZIP 解压，保留 `siyuan-class-notes/SKILL.md` 及同级 scripts、assets、references、extension。
 - Codex：放入其技能目录中的 siyuan-class-notes 文件夹。
 - 支持 SKILL.md 的其他 agent：按该平台的技能目录/导入方式安装整文件夹。
