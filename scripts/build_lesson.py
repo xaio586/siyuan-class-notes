@@ -62,5 +62,6 @@ if (ROOT/'slides.pptx').exists():
 page=page.replace('</style>', '</style><style id="classroom-polish">'+(Path(__file__).resolve().parent.parent/'assets/classroom-polish.css').read_text(encoding='utf-8-sig')+'</style>',1)
 page=page.replace('</html>', '<script id="classroom-resize">'+(Path(__file__).resolve().parent.parent/'assets/classroom-resize.js').read_text(encoding='utf-8-sig')+'</script></html>')
 page=page.replace('</html>', '<script id="classroom-themes">'+(Path(__file__).resolve().parent.parent/'assets/classroom-themes.js').read_text(encoding='utf-8-sig')+'</script></html>')
+page=page.replace('</html>', '<script id="classroom-captions">'+(Path(__file__).resolve().parent.parent/'assets/classroom-captions.js').read_text(encoding='utf-8-sig')+'</script></html>')
 (ROOT/'index.html').write_text(page,encoding='utf8')
 print(ROOT/'index.html')
