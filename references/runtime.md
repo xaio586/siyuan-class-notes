@@ -11,7 +11,7 @@ python scripts/process_replay.py audio --out OUTPUT
 python scripts/process_replay.py frames --out OUTPUT
 python scripts/process_replay.py transcribe --out OUTPUT --deps DEPS --model MODEL
 ```
-frames 仅在确有电脑路时运行。它生成候选图与 `slides.json`，仍需 agent 视觉核查。
+frames 仅在确有电脑路时运行。默认 --sample-fps 2，生成各稳定动画阶段、slides.json 和 slide-states.html。必须按 [动画审核流程](animation-review.md) 比较同页所有阶段，再生成明确的选图清单；不能仅取最早稳定帧，也不能无条件只取最后一帧。旧版 refresh_slides.py --delay 固定延迟已取消，改用 --selection。
 
 ## 文件契约
 每节一个数字活动 ID 文件夹。`lesson.json` 示例（字段值须替换为实际证据）：

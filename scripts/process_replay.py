@@ -1,7 +1,8 @@
 """Stream audio and slide candidates without saving video; transcribe locally."""
-import os,sys,json,subprocess,argparse
+import os,sys,json,subprocess,argparse,html,uuid
 from pathlib import Path
-p=argparse.ArgumentParser();p.add_argument('mode',choices=['audio','frames','transcribe']);p.add_argument('--out',required=True);p.add_argument('--deps');p.add_argument('--model');p.add_argument('--resume',action='store_true');a=p.parse_args()
+p=argparse.ArgumentParser();p.add_argument('mode',choices=['audio','frames','transcribe']);p.add_argument('--out',required=True);p.add_argument('--deps');p.add_argument('--model');p.add_argument('--resume',action='store_true');p.add_argument('--sample-fps',type=float,default=2);a=p.parse_args()
+if not 0.2<=a.sample_fps<=10:p.error('--sample-fps must be between 0.2 and 10')
 out=Path(a.out);out.mkdir(parents=True,exist_ok=True)
 if a.deps: sys.path.insert(0,a.deps)
 def save(name,data):
@@ -14,33 +15,44 @@ if a.mode=='audio':
 elif a.mode=='frames':
     import cv2,numpy as np
     (out/'frames').mkdir(exist_ok=True)
-    # Full sequential stream, sampled once per second. Keep candidates; no claim of exhaustive slide recovery.
+    from slide_states import StableStates
+    run=uuid.uuid4().hex[:10]
+    if (out/'slides.json').exists():(out/f'slides-before-{run}.json').write_bytes((out/'slides.json').read_bytes())
+    save('frames-status.json',{'complete':False,'review':'pending animation-state extraction'})
     probe=subprocess.check_output(['ffprobe','-v','error','-referer','https://rms-v5.xjtu.edu.cn/','-user_agent','Mozilla/5.0','-select_streams','v:0','-show_entries','stream=width,height','-of','json',os.environ['SIYUAN_COMPUTER']])
     dimensions=json.loads(probe)['streams'][0];width=dimensions['width'];height=dimensions['height']
-    proc=subprocess.Popen(ffinput('COMPUTER')+['-an','-vf','fps=1','-f','rawvideo','-pix_fmt','bgr24','pipe:1'],stdout=subprocess.PIPE,stderr=subprocess.DEVNULL)
-    size=width*height*3;last=None;previous=None;stable=0;onset=0;records=[];t=0
-    while True:
-        buf=bytearray()
-        while len(buf)<size:
-            chunk=proc.stdout.read(size-len(buf))
-            if not chunk: break
-            buf.extend(chunk)
-        if len(buf)!=size: break
-        frame=np.frombuffer(buf,np.uint8).reshape(height,width,3)
-        small=cv2.resize(cv2.cvtColor(frame,cv2.COLOR_BGR2GRAY),(320,180))
-        delta=255 if last is None else float(np.mean(cv2.absdiff(small,last)))
-        adjacent=255 if previous is None else float(np.mean(cv2.absdiff(small,previous)))
-        if adjacent<0.6:stable+=1
-        else:stable=0;onset=t
-        if delta>5 and stable>=3:
-            name=f'frames/{t:05d}.png';cv2.imwrite(str(out/name),frame);records.append({'t':onset,'capture_t':t,'image':name,'delta':round(delta,2),'stable_seconds':stable})
-            last=small.copy()
-        previous=small.copy()
-        t+=1
-        if t%300==0: save('slides.json',records);print(f'Frames processed: {t}s, candidates: {len(records)}',flush=True)
-    if proc.wait()!=0: raise RuntimeError('Frame stream failed')
-    save('slides.json',records);save('frames-status.json',{'processed_seconds':t,'candidates':len(records),'sampling_fps':1,'review':'pending'})
-    print(f'Frames ready: {t}s, {len(records)} candidates',flush=True)
+    proc=subprocess.Popen(ffinput('COMPUTER')+['-an','-vf',f'fps={a.sample_fps}','-f','rawvideo','-pix_fmt','bgr24','pipe:1'],stdout=subprocess.PIPE,stderr=subprocess.DEVNULL)
+    size=width*height*3;records=[];t=0
+    def emit(frame,start,end,count):
+        name=f'frames/state-{run}-{len(records):05d}.png'
+        if not cv2.imwrite(str(out/name),frame):raise RuntimeError('Cannot save candidate frame')
+        records.append({'state_index':len(records)+1,'t':start,'end_t':end,'capture_t':end,'image':name,'stable_seconds':round(end-start,3),'stable_samples':count,'animation_review':'pending'})
+    detector=StableStates(emit)
+    try:
+        while True:
+            buf=bytearray()
+            while len(buf)<size:
+                chunk=proc.stdout.read(size-len(buf))
+                if not chunk:break
+                buf.extend(chunk)
+            if not buf:break
+            if len(buf)!=size:raise RuntimeError('Incomplete decoded video frame')
+            detector.push(np.frombuffer(buf,np.uint8).reshape(height,width,3),t/a.sample_fps)
+            t+=1
+            if t%max(1,int(300*a.sample_fps))==0:
+                save('slides.json',records);print(f'Frames processed: {t/a.sample_fps:.1f}s, animation states: {len(records)}',flush=True)
+        if proc.wait()!=0:raise RuntimeError('Frame stream failed')
+        detector.flush()
+    finally:
+        if proc.poll() is None:proc.kill();proc.wait()
+        save('slides.json',records)
+    save('frames-status.json',{'complete':True,'processed_seconds':t/a.sample_fps,'candidates':len(records),'sampling_fps':a.sample_fps,'algorithm':'stable-animation-states-v2','review':'pending; candidates are not complete slides','ignored_clock_region':'thumbnail top-left 240 x 14 of 640 x 360'})
+    cards=[]
+    for state in records:
+        cards.append('<figure><a href="'+html.escape(state['image'],quote=True)+'"><img loading="lazy" src="'+html.escape(state['image'],quote=True)+'"></a><figcaption>状态 '+str(state['state_index'])+' · '+str(round(state['t'],2))+'–'+str(round(state['end_t'],2))+' 秒（电脑路）</figcaption></figure>')
+    (out/'slide-states.html').write_text('<!doctype html><meta charset="utf-8"><title>动画阶段审核</title><style>body{font:16px system-ui;background:#f5f5f5;padding:24px}main{display:grid;grid-template-columns:repeat(auto-fit,minmax(360px,1fr));gap:16px}figure{margin:0;background:white;padding:12px}img{width:100%}</style><h1>动画阶段对照 · 未审核候选</h1><p>依次核对同页展开过程。累加动画优先完整状态；替换/隐藏动画保留多个必要阶段。不能按最后一帧自动认定完整。</p><main>'+''.join(cards)+'</main>',encoding='utf8')
+    print(f'Frames ready: {t/a.sample_fps:.1f}s, {len(records)} states; review slide-states.html',flush=True)
+
 else:
     # Reuse the host's CUDA 11 libraries when running the compatible local backend.
     import site
