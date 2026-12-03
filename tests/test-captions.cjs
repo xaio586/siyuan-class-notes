@@ -8,3 +8,5 @@ console.log('PASS: cue offsets, escaping, toggle, uncalibrated route, offline se
 
 
 let pos=run();let panel=pos.head.children[1].children[1];let vertical=panel.children[0].children[1],horizontal=panel.children[1].children[1];vertical.value=25;vertical.oninput();horizontal.value=70;horizontal.oninput();for(const video of pos.videos){assert.equal(video.track.cues[0].line,25);assert.equal(video.track.cues[0].position,70);assert.equal(video.track.cues[0].snapToLines,false);assert.equal(video.track.cues[0].size,60)}panel.children.at(-1).onclick();assert.equal(pos.videos[0].track.cues[0].line,85);assert.equal(pos.videos[0].track.cues[0].position,50);console.log("PASS: position sliders update both tracks and reset");
+
+for(const [percent,anchor] of [[0,"start"],[100,"end"]]){vertical.value=percent;vertical.oninput();for(const v of pos.videos){assert.equal(v.track.cues[0].line,percent);assert.equal(v.track.cues[0].lineAlign,anchor)}}assert.equal(vertical.min,"0");assert.equal(vertical.max,"100");console.log("PASS: top and bottom edges with inward alignment");
