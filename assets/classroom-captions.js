@@ -14,6 +14,19 @@ let enabled=true;try{enabled=localStorage.getItem('siyuan-ai-captions-v1')!=='of
 const audioCaption=document.createElement('div');audioCaption.id='ai-audio-caption';
 if(audio)audio.parentElement.append(audioCaption);
 const tracks=new Map();for(const video of videos){if(typeof video.addTextTrack==='function')tracks.set(video,video.addTextTrack('subtitles','中文 · AI 字幕','zh-CN'))}
+const positionKey='siyuan-caption-position-v1',defaults={x:50,y:85};let placement={...defaults};
+function clamp(v,fallback){return Number.isFinite(v)?Math.max(10,Math.min(90,v)):fallback}
+try{const saved=JSON.parse(localStorage.getItem(positionKey));if(saved)placement={x:clamp(saved.x,50),y:clamp(saved.y,85)}}catch{}
+function place(cue){cue.snapToLines=false;cue.line=placement.y;cue.lineAlign='center';cue.position=placement.x;cue.positionAlign='center';cue.size=Math.min(90,2*Math.min(placement.x,100-placement.x));cue.align='center'}
+function move(){for(const track of tracks.values())for(const cue of [...(track.cues||[])])place(cue);try{localStorage.setItem(positionKey,JSON.stringify(placement))}catch{}}
+if(videos.length){
+ const controls=document.createElement('details');controls.id='ai-caption-position';const summary=document.createElement('summary');summary.textContent='字幕位置';controls.append(summary);
+ const panel=document.createElement('div');panel.className='caption-position-panel';const inputs=[];
+ for(const [axis,label] of [['y','上下'],['x','左右']]){const row=document.createElement('label'),text=document.createElement('span'),input=document.createElement('input'),value=document.createElement('output');text.textContent=label;input.type='range';input.min='10';input.max='90';input.step='1';input.value=placement[axis];input.setAttribute('aria-label','字幕'+label+'位置');value.textContent=placement[axis]+'%';input.oninput=()=>{placement[axis]=clamp(Number(input.value),defaults[axis]);value.textContent=placement[axis]+'%';move()};row.append(text,input,value);panel.append(row);inputs.push({axis,input,value})}
+ const note=document.createElement('small');note.textContent='上下：左端靠上，右端靠下；播放器会避让边缘及控制条。';panel.append(note);
+ const reset=document.createElement('button');reset.type='button';reset.textContent='恢复默认位置';reset.onclick=()=>{placement={...defaults};for(const {axis,input,value} of inputs){input.value=placement[axis];value.textContent=placement[axis]+'%'}move()};panel.append(reset);controls.append(panel);head.append(controls);
+ style.textContent+=`@media screen{#ai-caption-position{font-size:12px;color:var(--text,#e5ebf5)}#ai-caption-position summary{cursor:pointer;min-height:36px;padding:8px 10px;border:1px solid var(--line,#343d4b);border-radius:8px;list-style:none}#ai-caption-position[open]{flex-basis:100%}.caption-position-panel{display:flex;align-items:center;flex-wrap:wrap;gap:12px;padding:12px;border:1px solid var(--line,#343d4b);border-radius:8px;margin-top:6px;background:var(--panel,#20252d)}.caption-position-panel label{display:flex;align-items:center;gap:8px}.caption-position-panel input{width:130px;accent-color:var(--blue,#9cbfff)}.caption-position-panel output{min-width:35px;font-variant-numeric:tabular-nums}.caption-position-panel small{max-width:260px}.caption-position-panel button{padding:6px 10px}}@media print{#ai-caption-position{display:none!important}}`;
+}
 let previous=null,rows=[];
 function computerAllowed(){return typeof DATA!=='undefined'&&DATA.offset_verified!==false&&Number.isFinite(DATA.offset)}
 function source(){return typeof transcript!=='undefined'&&Array.isArray(transcript)?transcript:[]}
@@ -24,7 +37,7 @@ function rebuild(input){
   if(video.id==='computer'&&!computerAllowed())continue;
   const offset=video.id==='computer'?DATA.offset:0;
   if(typeof VTTCue==='undefined')continue;
-  for(const row of rows){const end=row.end-offset;if(end<=0)continue;const cue=new VTTCue(Math.max(0,row.start-offset),end,row.text.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'));cue.line=-3;track.addCue(cue)}
+  for(const row of rows){const end=row.end-offset;if(end<=0)continue;const cue=new VTTCue(Math.max(0,row.start-offset),end,row.text.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'));place(cue);track.addCue(cue)}
  }
 }
 function draw(){
