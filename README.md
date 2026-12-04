@@ -8,6 +8,10 @@
 
 **[Updates · 更新日志](updates.md)**
 
+## Windows 独立转录助手（源码版）
+
+[课堂转录助手](desktop/transcriber/README.md) 可脱离 Agent 运行：选择本人有权访问的回放，批量本地识别，导出 TXT、时间戳 TXT、SRT 和 JSON，支持暂停续跑。采用 MessageHub 融合风格原生桌面界面。需要 Python、FFmpeg、Ego 浏览器及已有本地模型；目前不是一键安装包。独立工具不替换下方 Skill 的笔记与课件流程。
+
 ## 新用户：复制给你的桌面 AI
 
 ```text
