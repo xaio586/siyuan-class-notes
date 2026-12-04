@@ -14,6 +14,9 @@ DIRECTORIES = {'codex': '.codex/skills', 'cursor': '.cursor/skills',
                'kimi': '.kimi-code/skills', 'deepseek-harness': '.dsh/skills',
                'qwenwork': '.qwenworkcn/skills', 'generic': '.agents/skills'}
 PLATFORMS = [*DIRECTORIES, 'doubao', 'chatgpt']
+DESKTOP_FILES = ('app.pyw', 'browser.py', 'browser_driver.mjs', 'chrome_driver.py', 'common.py', 'exports.py',
+                 'gui.py', 'processes.py', 'worker.py', 'theme.py', 'requirements.txt',
+                 'README.md', '启动助手.vbs')
 
 def files():
     # Deliberate allowlist: never package classroom outputs, credentials or caches.
@@ -26,6 +29,11 @@ def files():
         for p in sorted((ROOT / folder).rglob('*')):
             if p.is_file() and not p.is_symlink() and p.suffix in suffixes and '__pycache__' not in p.parts:
                 yield p, p.relative_to(ROOT)
+    # Include only maintained app sources, never its data/vendor/models folders.
+    for name in DESKTOP_FILES:
+        p = ROOT / 'desktop/transcriber' / name
+        if p.is_file():
+            yield p, p.relative_to(ROOT)
 
 def destination(platform, home):
     if platform not in DIRECTORIES:
