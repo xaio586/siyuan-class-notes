@@ -23,6 +23,8 @@ cache.mkdir(parents=True, exist_ok=True)
 request = json.loads(sys.stdin.readline())
 started_at = time.monotonic()
 config, lesson = request['config'], request['lesson']
+if config.get('deps'):
+    sys.path.insert(0, str(Path(config['deps']).resolve()))
 cancel_file = cache / 'cancel.request'
 for key in list(os.environ):
     if key.lower().endswith('proxy'):

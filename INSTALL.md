@@ -13,6 +13,8 @@ https://github.com/xaio586/siyuan-class-notes
 
 ## 2. AI 应执行的安装步骤
 
+如果用户主要想获取全文文字稿、避免持续消耗 Agent 额度，完整安装 Skill 后，转到 [附带本地助手](references/local-assistant.md)。一次性配置桌面入口即可；不必先安装学习页面的视频更新扩展，也不要每次从头编写程序。需要笔记、PPT 和学习页面时继续以下原有流程。
+
 1. 将完整仓库下载/克隆到用户指定的本地目录。GitHub 的 `Code → Download ZIP` 也可；解压后根目录应包含 SKILL.md、scripts、assets、references、extension。
 2. 读取 references/platforms.md，识别真实宿主名称和工具。找到 Python 3.10+，没有则引导安装 Python；Windows 可用 `py -3.11 --version` 检查已安装的版本。不要调用旧 Python 3.7。
 3. 使用下面的安装器，平台名可为 codex、cursor、kimi、deepseek-harness、qwenwork。先预览目标，再执行。豆包和其他平台使用其自定义 Skill 导入入口或经客户端确认的 `--skills-dir`；不伪造路径。

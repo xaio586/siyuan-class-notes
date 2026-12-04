@@ -43,9 +43,12 @@ class InstallationTests(unittest.TestCase):
             self.call('pack','--platform','doubao','--out',out)
             with zipfile.ZipFile(out) as z:
                 names=z.namelist()
-                for f in ['SKILL.md','INSTALL.md','scripts/platform_setup.py','assets/classroom-themes.js','extension/manifest.json']:
+                for f in ['SKILL.md','INSTALL.md','scripts/platform_setup.py','scripts/setup_desktop.py',
+                          'desktop/transcriber/app.pyw','desktop/transcriber/theme.py',
+                          'references/local-assistant.md','assets/classroom-themes.js','extension/manifest.json']:
                     self.assertIn('siyuan-class-notes/'+f,names)
                 self.assertFalse(any('/output/' in n or n.endswith(('.ogg','.mp4','.env')) for n in names))
+                self.assertFalse(any('/transcriber/data/' in n or '/transcriber/vendor/' in n or '/transcriber/models/' in n for n in names))
 
 if __name__ == '__main__':
     unittest.main()

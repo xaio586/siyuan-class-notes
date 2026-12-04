@@ -8,6 +8,8 @@
 
 这是源码运行版，尚不是独立安装包。需要 Windows、Python 3.12（含 Tk）、FFmpeg/ffprobe，以及已安装并登录学校账号的 Ego 浏览器 CLI。Ego SDK 提供固定浏览器操作，不使用其 Agent 或模型服务。
 
+推荐通过 Skill 一次性部署：让 Agent 阅读 `references/local-assistant.md`，运行 `scripts/setup_desktop.py` 预检，补齐缺少资源后加 `--apply`。它会将应用复制到 Skill 目录之外并建立桌面入口；以后不用再次调用 Agent。已有依赖目录可通过 `--deps` 直接复用，不需要复制或重复安装。
+
 ```powershell
 python -m pip install -r requirements.txt
 pythonw app.pyw
@@ -36,6 +38,8 @@ pythonw app.pyw
 `data/` 保存队列、浏览器会话引用、音频和断点，`vendor/`、模型、课堂成果均不随源码分发。升级时保留这些本机资源。媒体工作进程不继承代理变量，不修改系统代理。
 
 ## 验证
+
+Skill 配置链路另行验证了标准 ZIP 包包含桌面源码，从解压后的包执行配置器，复用本机已有模型和依赖部署到独立目录，生成的桌面入口实际启动 GUI 并读取真实课程。配置与升级测试验证预检不写文件、保留队列与设置、缺少资源不半安装、拒绝覆盖其他目录或桌面入口。安装成功不自动等于新电脑完成真实课程端到端验收。
 
 ```powershell
 python -m unittest discover -s tests

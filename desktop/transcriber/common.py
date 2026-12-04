@@ -81,6 +81,10 @@ def find_media_binary(name):
 
 
 def default_config():
+    binaries = {}
+    for name in ('ffmpeg', 'ffprobe'):
+        try: binaries[name] = find_media_binary(name)
+        except FileNotFoundError: binaries[name] = ''
     candidates = [Path.home() / 'models', ROOT / 'models']
     if os.environ.get('SIYUAN_MODEL_HOME'):
         candidates.insert(0, Path(os.environ['SIYUAN_MODEL_HOME']))
@@ -90,7 +94,7 @@ def default_config():
                     if (p / 'model.bin').exists()), None)
     ego = shutil.which('ego-browser') or str(Path.home() / '.local/share/ego/active_version_dir/ego-browser.exe')
     return {'output': str(Path.home() / 'Documents/思源课堂文字稿'), 'ego': ego,
-            'ffmpeg': find_media_binary('ffmpeg'), 'ffprobe': find_media_binary('ffprobe'),
+            **binaries,
             'sense_model': str(sense or ''), 'whisper_model': str(whisper or ''),
             'engine': 'auto', 'threads': min(6, max(2, (os.cpu_count() or 4) // 2)),
             'route': 'auto', 'version': VERSION}
