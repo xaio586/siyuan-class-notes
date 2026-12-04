@@ -29,15 +29,15 @@ def desktop_folder():
 
 
 def config_for(a, target):
-    config = {'engine':'auto', 'threads':min(6, max(2, (os.cpu_count() or 4)//2)), 'route':'auto',
+    config = {'engine':'auto', 'browser':'chrome', 'threads':min(6, max(2, (os.cpu_count() or 4)//2)), 'route':'auto',
               'output':str(Path.home()/'Documents/思源课堂文字稿'), 'deps':''}
     config.update(read(target/'data/config.json'))
     if a.reuse_config:
         config.update(read(a.reuse_config))
-    for key in ('ffmpeg', 'ffprobe', 'ego', 'sense_model', 'whisper_model', 'deps', 'output'):
+    for key in ('ffmpeg', 'ffprobe', 'ego', 'chrome', 'browser', 'sense_model', 'whisper_model', 'deps', 'output'):
         supplied = getattr(a, key)
         if supplied:
-            config[key] = str(Path(supplied).expanduser().resolve())
+            config[key] = supplied if key=='browser' else str(Path(supplied).expanduser().resolve())
     for key in ('ffmpeg', 'ffprobe'):
         if not config.get(key):
             executable = shutil.which(key)
@@ -46,6 +46,9 @@ def config_for(a, target):
             config[key] = executable or ''
     if not config.get('ego'):
         config['ego'] = shutil.which('ego-browser') or str(Path.home()/'.local/share/ego/active_version_dir/ego-browser.exe')
+    if not config.get('chrome'):
+        paths = [Path(os.environ.get(base,''))/'Google/Chrome/Application/chrome.exe' for base in ('PROGRAMFILES','PROGRAMFILES(X86)','LOCALAPPDATA')]
+        config['chrome'] = shutil.which('chrome') or next((str(p) for p in paths if p.is_file()), '')
     bases = [Path.home()/'models', ROOT/'models']
     if os.environ.get('SIYUAN_MODEL_HOME'):
         bases.insert(0, Path(os.environ['SIYUAN_MODEL_HOME']))
@@ -64,7 +67,7 @@ def inspect(a, config):
     missing = []
     if os.name != 'nt': missing.append('桌面助手当前仅支持 Windows')
     if not pythonw.is_file(): missing.append('所选 Python 缺少同目录 pythonw.exe')
-    for key in ('ffmpeg', 'ffprobe', 'ego'):
+    for key in ('ffmpeg', 'ffprobe', config.get('browser','chrome')):
         if not config.get(key) or not Path(config[key]).is_file(): missing.append('未找到 '+key+'，请显式指定已有程序')
     sense = bool(config.get('sense_model') and (Path(config['sense_model'])/'model.int8.onnx').is_file()
                  and (Path(config['sense_model'])/'tokens.txt').is_file())
@@ -75,6 +78,7 @@ def inspect(a, config):
     engine = 'sense' if sense else 'whisper'
     config['engine'] = config.get('engine', 'auto')
     script = ('import sys,json;sys.path.insert(0,sys.argv[1]);import tkinter,numpy;'
+              + ('import playwright.sync_api;' if config.get('browser','chrome')=='chrome' else '')
               + ('import sherpa_onnx;' if engine == 'sense' else 'import faster_whisper,ctranslate2;')
               + 'print(json.dumps({"python_ok":sys.version_info>=(3,10)}))')
     try:
@@ -82,7 +86,7 @@ def inspect(a, config):
                            capture_output=True, text=True, encoding='utf8', timeout=40,
                            **({'creationflags':subprocess.CREATE_NO_WINDOW} if os.name=='nt' else {}))
         if p.returncode or not json.loads(p.stdout)['python_ok']:
-            missing.append('所选 Python 缺少 Tk/numpy/所选识别引擎，或 Python 低于 3.10；复用已有 --deps 或安装 requirements')
+            missing.append('所选 Python 缺少 Tk/numpy/所选识别引擎或 Chrome 所需 playwright，或 Python 低于 3.10；复用 --deps 或安装 requirements')
     except (OSError, ValueError, subprocess.TimeoutExpired):
         missing.append('无法验证所选 Python 及识别依赖')
     return pythonw, missing
@@ -122,7 +126,7 @@ def provision(a):
     (target/'启动助手.vbs').write_text(launcher, encoding='utf16')
     entry.parent.mkdir(parents=True, exist_ok=True)
     entry.write_text(launcher, encoding='utf16')
-    result.update(status='installed', next='双击桌面入口，在 Ego 中本人登录后选择回放；首次真实转录仍需验证。')
+    result.update(status='installed', next='双击桌面入口，在所选浏览器中本人登录后选择回放；首次真实转录仍需验证。')
     return result
 
 
@@ -134,7 +138,8 @@ def main():
     p.add_argument('--desktop-dir', default=str(desktop_folder()))
     p.add_argument('--python', default=sys.executable)
     p.add_argument('--reuse-config', help='Explicit existing local assistant config; not credentials')
-    for key in ('ffmpeg','ffprobe','ego','sense-model','whisper-model','deps','output'):
+    p.add_argument('--browser', choices=['chrome','ego'])
+    for key in ('ffmpeg','ffprobe','ego','chrome','sense-model','whisper-model','deps','output'):
         p.add_argument('--'+key)
     try:
         print(json.dumps(provision(p.parse_args()), ensure_ascii=False, indent=2))

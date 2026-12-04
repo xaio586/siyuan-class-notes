@@ -8,7 +8,7 @@ import time
 
 ROOT = Path(__file__).resolve().parent
 DATA = ROOT / 'data'
-VERSION = '0.1.1'
+VERSION = '0.2.0'
 
 
 def atomic_json(path, value):
@@ -93,7 +93,10 @@ def default_config():
     whisper = next((p for base in candidates if base.exists() for p in [base / 'faster-whisper-large-v3-turbo', base / 'faster-whisper-small']
                     if (p / 'model.bin').exists()), None)
     ego = shutil.which('ego-browser') or str(Path.home() / '.local/share/ego/active_version_dir/ego-browser.exe')
-    return {'output': str(Path.home() / 'Documents/思源课堂文字稿'), 'ego': ego,
+    chrome_candidates = [Path(os.environ.get(base, ''))/'Google/Chrome/Application/chrome.exe'
+                         for base in ('PROGRAMFILES','PROGRAMFILES(X86)','LOCALAPPDATA')]
+    chrome = shutil.which('chrome') or next((str(p) for p in chrome_candidates if p.is_file()), '')
+    return {'output': str(Path.home() / 'Documents/思源课堂文字稿'), 'ego': ego, 'chrome':chrome, 'browser':'chrome',
             **binaries,
             'sense_model': str(sense or ''), 'whisper_model': str(whisper or ''),
             'engine': 'auto', 'threads': min(6, max(2, (os.cpu_count() or 4) // 2)),

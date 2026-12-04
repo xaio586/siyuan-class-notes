@@ -44,7 +44,7 @@ class InstallationTests(unittest.TestCase):
             with zipfile.ZipFile(out) as z:
                 names=z.namelist()
                 for f in ['SKILL.md','INSTALL.md','scripts/platform_setup.py','scripts/setup_desktop.py',
-                          'desktop/transcriber/app.pyw','desktop/transcriber/theme.py',
+                          'desktop/transcriber/app.pyw','desktop/transcriber/theme.py','desktop/transcriber/chrome_driver.py',
                           'references/local-assistant.md','assets/classroom-themes.js','extension/manifest.json']:
                     self.assertIn('siyuan-class-notes/'+f,names)
                 self.assertFalse(any('/output/' in n or n.endswith(('.ogg','.mp4','.env')) for n in names))

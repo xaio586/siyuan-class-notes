@@ -14,7 +14,7 @@ DIRECTORIES = {'codex': '.codex/skills', 'cursor': '.cursor/skills',
                'kimi': '.kimi-code/skills', 'deepseek-harness': '.dsh/skills',
                'qwenwork': '.qwenworkcn/skills', 'generic': '.agents/skills'}
 PLATFORMS = [*DIRECTORIES, 'doubao', 'chatgpt']
-DESKTOP_FILES = ('app.pyw', 'browser.py', 'browser_driver.mjs', 'common.py', 'exports.py',
+DESKTOP_FILES = ('app.pyw', 'browser.py', 'browser_driver.mjs', 'chrome_driver.py', 'common.py', 'exports.py',
                  'gui.py', 'processes.py', 'worker.py', 'theme.py', 'requirements.txt',
                  'README.md', '启动助手.vbs')
 

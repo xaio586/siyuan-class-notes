@@ -5,6 +5,7 @@ import sys
 import tempfile
 import unittest
 from unittest.mock import patch
+from subprocess import CompletedProcess
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]/'scripts'))
 import setup_desktop as setup
@@ -14,7 +15,7 @@ class DesktopProvisionTests(unittest.TestCase):
     def args(self, folder):
         return argparse.Namespace(app_dir=str(folder/'app'), desktop_dir=str(folder/'desktop'),
             python=sys.executable, reuse_config=None, apply=False, ffmpeg=None, ffprobe=None,
-            ego=None, sense_model=None, whisper_model=None, deps=None, output=None)
+            ego=None, chrome=None, browser=None, sense_model=None, whisper_model=None, deps=None, output=None)
 
     def test_preview_install_update_keep_task_data(self):
         with tempfile.TemporaryDirectory() as temp:
@@ -56,6 +57,22 @@ class DesktopProvisionTests(unittest.TestCase):
             with patch.object(setup,'inspect',return_value=(Path('pythonw.exe'), ['missing model'])):
                 with self.assertRaisesRegex(ValueError,'missing model'):setup.provision(args)
             self.assertFalse(Path(args.app_dir).exists())
+
+    def test_chrome_default_does_not_require_ego(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root=Path(temp);args=self.args(root);args.python=str(root/'python.exe')
+            for name in ('pythonw.exe','ffmpeg.exe','ffprobe.exe','chrome.exe'):(root/name).touch()
+            model=root/'sense';model.mkdir();(model/'model.int8.onnx').touch();(model/'tokens.txt').touch()
+            config={'browser':'chrome','chrome':str(root/'chrome.exe'),'ego':'missing-ego.exe',
+                    'ffmpeg':str(root/'ffmpeg.exe'),'ffprobe':str(root/'ffprobe.exe'),
+                    'sense_model':str(model),'engine':'auto'}
+            with patch.object(setup.subprocess,'run',return_value=CompletedProcess([],0,'{"python_ok":true}','')):
+                _,missing=setup.inspect(args,config)
+            self.assertFalse(any('ego' in s.lower() for s in missing))
+            config['browser']='ego'
+            with patch.object(setup.subprocess,'run',return_value=CompletedProcess([],0,'{"python_ok":true}','')):
+                _,missing=setup.inspect(args,config)
+            self.assertTrue(any('ego' in s.lower() for s in missing))
 
 
 if __name__=='__main__':unittest.main()

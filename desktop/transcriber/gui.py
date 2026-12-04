@@ -9,7 +9,7 @@ import time
 import tkinter as tk
 from tkinter import ttk, filedialog, messagebox, simpledialog
 
-from browser import Browser
+from browser import Browser, LoginRequired
 from common import ROOT, DATA, VERSION, load_config, atomic_json, read_json, source_ids, redact
 from exports import output_folder
 from processes import Job, popen
@@ -186,12 +186,14 @@ class Application:
         self.busy=True;self.set_controls();self.bar.configure(mode='indeterminate');self.bar.start(12)
         def work():
             try:self.events.put(('callback',callback,operation()))
+            except LoginRequired as error:self.events.put(('notice',str(error)))
             except Exception as error:self.events.put(('failure',redact(error)))
             finally:self.events.put(('idle',))
         threading.Thread(target=work,daemon=True).start()
 
     def load_courses(self):
-        self.status_var.set('正在连接 Ego 浏览器；如需登录，请在学校页面完成。')
+        name = 'Chrome' if self.config.get('browser','chrome')=='chrome' else 'Ego'
+        self.status_var.set(f'正在连接 {name}；如需登录，请在学校页面完成。')
         def done(result):
             self.courses=result['courses'];self.course_box['values']=[x['title'] for x in self.courses]
             atomic_json(DATA/'courses.json',self.courses)
@@ -369,24 +371,29 @@ class Application:
 
     def settings(self):
         if self.running or self.busy:return
-        dialog=tk.Toplevel(self.root);dialog.title('设置');dialog.geometry('760x460');dialog.transient(self.root)
+        dialog=tk.Toplevel(self.root);dialog.title('设置');dialog.geometry('800x560');dialog.transient(self.root)
         frame=ttk.Frame(dialog,padding=18);frame.pack(fill='both',expand=True)
-        values={key:tk.StringVar(value=self.config[key]) for key in ('output','sense_model','whisper_model','ego')}
-        labels={'output':'成果保存目录','sense_model':'已有中文模型目录','whisper_model':'已有 Whisper 模型目录','ego':'Ego 浏览器工具'}
+        values={key:tk.StringVar(value=self.config.get(key,'')) for key in ('output','sense_model','whisper_model','chrome','ego')}
+        labels={'output':'成果保存目录','sense_model':'已有中文模型目录','whisper_model':'已有 Whisper 模型目录','chrome':'Chrome 程序','ego':'Ego 工具（可选）'}
         for key in values:
             row=ttk.Frame(frame);row.pack(fill='x',pady=5)
             ttk.Label(row,text=labels[key],width=19).pack(side='left');ttk.Entry(row,textvariable=values[key]).pack(side='left',fill='x',expand=True)
             def browse(k=key):
-                value=filedialog.askopenfilename(parent=dialog) if k=='ego' else filedialog.askdirectory(parent=dialog)
+                value=filedialog.askopenfilename(parent=dialog) if k in ('ego','chrome') else filedialog.askdirectory(parent=dialog)
                 if value:values[k].set(value)
             ttk.Button(row,text='选择',command=browse).pack(side='left',padx=(6,0))
+        browsers=['Chrome（默认）','Ego（兼容选项）'];browser=tk.StringVar(value=browsers[0 if self.config.get('browser','chrome')=='chrome' else 1])
+        row=ttk.Frame(frame);row.pack(fill='x',pady=5);ttk.Label(row,text='浏览器',width=19).pack(side='left');ttk.Combobox(row,textvariable=browser,values=browsers,state='readonly',width=30).pack(side='left')
         engines=['自动选择（推荐）','中文识别（CPU）','Whisper（GPU 优先）'];engine=tk.StringVar(value=engines[{'auto':0,'sense':1,'whisper':2}.get(self.config['engine'],0)])
         row=ttk.Frame(frame);row.pack(fill='x',pady=9);ttk.Label(row,text='识别方式',width=19).pack(side='left');ttk.Combobox(row,textvariable=engine,values=engines,state='readonly',width=30).pack(side='left')
         routes=['自动选择','第一音轨','第二音轨'];route=tk.StringVar(value=routes[{'auto':0,'0':1,'1':2}.get(self.config['route'],0)])
         row=ttk.Frame(frame);row.pack(fill='x',pady=4);ttk.Label(row,text='音轨',width=19).pack(side='left');ttk.Combobox(row,textvariable=route,values=routes,state='readonly',width=30).pack(side='left')
-        ttk.Label(frame,text='自动模式优先复用已验证的中文模型；不自动下载模型。\n学校登录保存在 Ego 浏览器，软件不索取密码或导出 Cookie。',style='Muted.TLabel').pack(anchor='w',pady=12)
+        ttk.Label(frame,text='默认使用已安装的 Chrome，首次需在专属窗口登录学校。\n会话保存在助手专属目录，不读取日常 Chrome 配置；不自动下载模型。',style='Muted.TLabel').pack(anchor='w',pady=12)
         def apply():
+            backend=['chrome','ego'][browsers.index(browser.get())]
+            if backend!=self.config.get('browser','chrome'):self.browser.cancel()
             self.config.update({k:v.get() for k,v in values.items()});self.config['engine']=['auto','sense','whisper'][engines.index(engine.get())];self.config['route']=['auto','0','1'][routes.index(route.get())]
+            self.config['browser']=backend
             atomic_json(DATA/'config.json',self.config);self.browser.config=self.config;dialog.destroy()
         ttk.Button(frame,text='保存设置',command=apply,style='Accent.TButton').pack(anchor='e')
 

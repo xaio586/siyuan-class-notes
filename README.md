@@ -16,7 +16,7 @@
 
 AI 按 [本地助手配置](references/local-assistant.md) 一次性检查环境、部署并验证。之后双击桌面入口，选择本人有权访问的回放，即可批量识别，导出 TXT、时间戳 TXT、SRT 和 JSON，支持暂停续跑。固定流程不调用 Agent 或模型 API，不需要 Codex 常驻。安装/ZIP 技能包均附带同一程序，不用 AI 每次重写。
 
-[课堂转录助手说明](desktop/transcriber/README.md)：采用 MessageHub 融合风格原生界面；目前支持 Windows + Ego，需要 Python、FFmpeg 和本地模型，尚不是自包含安装包。原 Skill 的笔记、PPT 和学习页面继续按下方流程使用。
+[课堂转录助手说明](desktop/transcriber/README.md)：采用 MessageHub 融合风格原生界面；目前支持 Windows，默认 Chrome，Ego 为可选兼容方式。需要 Python、FFmpeg 和本地模型，尚不是自包含安装包。原 Skill 的笔记、PPT 和学习页面继续按下方流程使用。
 
 ## 新用户：复制给你的桌面 AI
 
