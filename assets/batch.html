@@ -26,6 +26,11 @@ main{min-width:0}section{padding:22px 25px;margin-bottom:18px}
 #sync:hover,#start:hover{background:#406dbb}
 .explain{margin-top:8px;font-size:14px;color:#b0bfd3}#status{color:#efd096;margin-top:12px;overflow-wrap:anywhere}
 .connection-row{margin-top:10px;font-size:13px;color:var(--soft)}
+#update-notice{border-left:3px solid #edbd75;margin-top:14px;padding:10px 14px;background:#322f2c;color:#f6d49f;border-radius:4px}
+#update-notice p{font-size:14px;margin-top:5px}
+#update-notice strong{font-size:15px}
+#update-notice textarea{margin-top:8px;min-height:105px;width:100%}
+#update-copy[hidden]{display:none}
 .connection-row .picker{cursor:pointer}.connection-row input{margin:0;width:16px;height:16px;accent-color:#709fff}
 #connection{display:inline-flex;align-items:center;gap:7px;font-variant-numeric:tabular-nums}
 #connection::before{content:"";width:7px;height:7px;border-radius:50%;background:currentColor}
@@ -57,7 +62,11 @@ details{margin-top:12px}summary{cursor:pointer;color:#a6bde2;font-size:14px;widt
 <p class="explain">在同一浏览器打开 <a href="https://lms.xjtu.edu.cn/user/index#/" target="_blank" rel="noopener">思源学堂</a> 的录播列表或 <a href="https://class.xjtu.edu.cn/" target="_blank" rel="noopener">在线学习平台</a> 的「我的课程」「录播教材」。回到这里，两站课程会合并到左侧。</p>
 <div class="bar spread connection-row">
  <label class="picker"><input type="checkbox" id="auto" checked>打开或返回此页时自动收取</label>
- <div class="bar"><span id="connection" role="status">扩展待检测</span><button id="reconnect" hidden>重新连接</button></div>
+ <div class="bar"><span id="service-version"></span><span id="connection" role="status">扩展待检测</span><button id="reconnect" hidden>重新连接</button></div>
+</div>
+<div id="update-notice" hidden>
+ <div class="bar spread"><strong id="update-title"></strong><button id="apply-update" type="button"></button></div>
+ <p id="update-help"></p><textarea id="update-copy" aria-label="给 AI 的服务更新指令" hidden readonly></textarea>
 </div>
 <p id="status" role="status">请在同一浏览器打开学校的课程或录播列表。</p>
 <details id="diagnostics" hidden><summary>收取详情</summary><small id="details"></small> <button id="diagnose">导出列表诊断</button></details>
@@ -174,6 +183,60 @@ const courseOf=source=>{
  return match?(match[1]==='class'?'class:':'')+match[2]:'unknown';
 };
 let courseIndex={},rawRows=[],multiSite=false;
+let service=null,updating=false;
+const upgradePrompt='请更新我正在使用的思源课堂笔记本机服务。先检查 18768 端口、原技能目录和任务状态，保留输出目录、模型、队列与笔记。阅读该目录的 INSTALL.md，在原启动环境运行 python scripts/service_update.py 检查。仅在确认是本项目的空闲旧服务后运行 python scripts/service_update.py --apply 并保持服务运行。不要按端口强杀进程。验证 /api/batch 已返回 courses、service 和原队列，再告诉我结果。';
+function showService(data){
+ const hadOldService=service===null&&!$('update-notice').hidden;
+ service=data.service||null;
+ const legacy=!service,stale=legacy||service.update_available||service.restarting;
+ if(!legacy)$('update-copy').hidden=true;
+ $('service-version').textContent=service?'本机服务 · '+service.version:'本机服务 · 旧版';
+ $('update-notice').hidden=!stale;
+ if(!stale){
+  if(hadOldService&&!updating){
+   token=null;lastScan='';$('status').textContent='新版服务已连接，可收取两站课程。';schedule();
+  }
+  return;
+ }
+ const busy=running||data.jobs.some(r=>!['queued','review','failed'].includes(r.state));
+ const button=$('apply-update');
+ button.disabled=updating||(!legacy&&(busy||scanning||service.restarting));
+ if(updating)return;
+ $('update-title').textContent=legacy?'18768 端口仍在运行旧版课堂服务':'检测到本机服务更新';
+ button.textContent=legacy?'复制升级指令给 AI':service.restarting?'正在切换…':'应用服务更新';
+ $('update-help').textContent=busy?'正在连接或处理回放，请等本批完成后再切换。':
+   legacy?(multiSite?'当前服务已支持双站同步。':'在线学习平台需要新版服务。')+
+   '关闭网页不会退出后台服务。Windows 可双击原技能目录里的 update-service.cmd，也可让 AI 运行更新工具。':
+   '使用本机已安装的新文件，保留队列和笔记。正在看的视频可能需要点「更新视频」。';
+}
+$('apply-update').onclick=async()=>{
+ if(!service){
+  const box=$('update-copy');box.value=upgradePrompt;
+  try{await navigator.clipboard.writeText(upgradePrompt);$('apply-update').textContent='已复制，发给 AI 即可'}
+  catch{box.hidden=false;box.focus();box.select()}
+  return;
+ }
+ if(updating||running||scanning||!service.update_available)return;
+ const old=service;
+ updating=true;$('apply-update').disabled=true;$('sync').disabled=true;$('start').disabled=true;
+ $('update-help').textContent='正在检查任务和新文件…';
+ try{
+  const result=await post('/api/service/reload',{});
+  if(!result.restarting)throw Error('服务未确认更新，请检查启动窗口。');
+  $('update-help').textContent='正在切换服务，等待新版本响应…';
+  token=null;
+  for(let i=0;i<40;i++){
+   await sleep(650);
+   let next;
+   try{next=(await refresh()).service}catch{continue}
+   if(next&&next.build!==old.build&&next.output===old.output&&next.package===old.package&&!next.update_available){
+    lastScan='';$('status').textContent='新版服务已连接，已保留队列和笔记。';schedule();return;
+   }
+  }
+  throw Error('尚未确认新版服务。请查看服务终端，必要时用原启动器重新启动。');
+ }catch(e){reportError(e)}
+ finally{updating=false;$('sync').disabled=false;$('start').disabled=false;$('apply-update').disabled=false}
+};
 let visibleSources=new Set(),recentCourse=null;
 const groupKey=key=>courseIndex[key]?.key||key;
 const groupOf=row=>groupKey(courseOf(row.source));
@@ -365,6 +428,7 @@ async function refresh(){
   applied=seq;
   if(Array.isArray(catalog))finished=new Set(catalog.map(r=>String(r.id)));
   multiSite=!!data.courses;
+  showService(data);
   render(data.jobs,data.courses);
  }
  return data;
@@ -377,7 +441,7 @@ $('sort-order').onchange=()=>{rows=sortJobs(rows,$('sort-order').value);drawList
 async function mergeReplays(items,cards=[],recent=null){
  const known=new Map(rawRows.map(r=>[r.source,r])),fresh=items.filter(r=>!known.has(r.source));
  if(!multiSite&&(cards.length||items.some(r=>courseOf(r.source).startsWith('class:')))){
-  throw Error('已检测到在线学习平台。请在当前任务结束后重启新版课堂批处理服务，再刷新本页。');
+  throw Error('在线学习平台需要新版服务。请按上方提示完成首次升级。');
  }
  const updates=cards.filter(c=>courseIndex[c.key]?.name!==c.name);
  for(let i=0;i<updates.length;i+=20)await post('/api/batch',{action:'courses',courses:updates.slice(i,i+20)});
@@ -421,6 +485,7 @@ async function restoreIdlePage(error,explicit){
 }
 let scanAgain=false;
 async function collect(automatic=false,explicitReconnect=false){
+ if(updating)return;
  if(automatic&&(!$('auto').checked||running||document.hidden))return;
  if(scanning){if(automatic)scanAgain=true;return}
  scanning=true;$('sync').disabled=true;const before=choice;
@@ -434,13 +499,19 @@ async function collect(automatic=false,explicitReconnect=false){
   const details='学校页 '+(d.pages||0)+' 个，已读取框架 '+(d.frames||0)+' 个，回放行 '+(d.rows||0)+' 条，缺少入口 '+(d.missingEntry||0)+' 条，入口歧义 '+(d.ambiguous||0)+' 条，休眠 '+(d.sleeping||0)+' 页，超时 '+(d.timedOut||0)+' 页，读取失败 '+(d.failedPages||0)+' 页，活动编号匹配 '+(d.angularMatched||0)+' 条，活动数据不可读 '+(d.angularUnavailable||0)+' 条。';
   $('details').textContent=details+(ping.classCatalog?'思源学堂 '+(d.lmsPages||0)+' 页，在线学习平台 '+(d.classPages||0)+' 页。':'当前扩展仅收取旧站，升级至 1.4.0 后可合并在线学习平台。');
   const skipped=(d.sleeping||0)+(d.timedOut||0);
-  const items=[...new Map((result.replays||[]).filter(r=>courseOf(r.source)!=='unknown').map(r=>[r.source,r])).values()];
-  const cards=(result.courses||[]).filter(c=>/^class:(?:[1-9]\d{0,14}|code:[A-Z0-9._-]{3,50})$/.test(c.key)&&c.name);
+  const allItems=[...new Map((result.replays||[]).filter(r=>courseOf(r.source)!=='unknown').map(r=>[r.source,r])).values()];
+  const allCards=(result.courses||[]).filter(c=>/^class:(?:[1-9]\d{0,14}|code:[A-Z0-9._-]{3,50})$/.test(c.key)&&c.name);
+  // A legacy service can still accept LMS rows even if a class tab is open.
+  const items=multiSite?allItems:allItems.filter(r=>!courseOf(r.source).startsWith('class:'));
+  const cards=multiSite?allCards:[];
+  const delayed=items.length!==allItems.length||cards.length!==allCards.length;
   const notice=(d.listFailed||d.listPartial?'在线学习平台部分列表未读全，请回到录播教材页加载后重试。':'')+
+   (delayed?'已识别在线学习平台。服务更新后可补收，原有课程已保留。':'')+
    (d.failedPages?'部分学校页读取失败，请检查扩展的站点访问权限。':'')+
    (!ping.classCatalog&&ping.version?'如需同步在线学习平台，请更新并重新加载扩展至 1.4.0。':'');
   if(!items.length&&!cards.length){
    lastScan='';
+   if(delayed){$('status').textContent=notice;return}
    $('status').textContent=(skipped?'有 '+skipped+' 个学校标签页休眠或响应超时。':'')+
     '未读到新课程或回放，已保留历史课程。请在同一浏览器打开「我的课程」或「录播教材」后再收取。'+notice;
    return;
@@ -470,6 +541,7 @@ async function collect(automatic=false,explicitReconnect=false){
   reportError(e);
  }finally{
   scanning=false;$('sync').disabled=false;
+  if(service?.update_available&&!updating&&!running&&!service.restarting&&!rawRows.some(r=>!['queued','review','failed'].includes(r.state)))$('apply-update').disabled=false;
   if(scanAgain){scanAgain=false;schedule()}
  }
 }
@@ -538,5 +610,5 @@ $('start').onclick=async()=>{
  finally{running=false;$('start').disabled=false}
 };
 
-refresh().then(schedule).catch(reportError);setInterval(()=>refresh().catch(reportError),5000);
+refresh().then(schedule).catch(reportError);setInterval(()=>{if(!updating)refresh().catch(reportError)},5000);
 </script></html>

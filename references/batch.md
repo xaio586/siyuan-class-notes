@@ -4,7 +4,7 @@
 
 ## 启动
 
-使用 Python 3.10+，先按 INSTALL.md 配置 FFmpeg、转录和抽帧依赖，以及本机可用的模型。停止旧的连接服务后启动同一端口的批量服务（已有临时视频地址会失效，请避免在其他课堂处理中切换）：
+使用 Python 3.10+，先按 INSTALL.md 配置 FFmpeg、转录和抽帧依赖，以及本机可用的模型。已有服务先执行 `python scripts/service_update.py`，需要升级时按[更新步骤](../INSTALL.md#从旧版更新)执行。服务已是当前版本并使用原输出目录时直接复用。没有运行中的服务时执行
 
 ```text
 python scripts/serve_lesson.py --root OUTPUT_PARENT --batch --model auto --deps DEPS_PATH
@@ -12,7 +12,7 @@ python scripts/serve_lesson.py --root OUTPUT_PARENT --batch --model auto --deps 
 
 `--deps` 在依赖已安装时可省略；默认 auto 首次可能下载模型。可传本机模型路径，或用 `--model none` 仅提取素材。
 
-第一次使用按 [Google Chrome 安装步骤](../INSTALL.md#google-chrome) 或 [Microsoft Edge 安装步骤](../INSTALL.md#microsoft-edge) 加载扩展。双站收取需要 1.4.0 或更高版本。更新后重启本机服务、重新加载扩展并刷新学校页与[本机批处理页](http://127.0.0.1:18768/batch.html)。
+第一次使用按 [Google Chrome 安装步骤](../INSTALL.md#google-chrome) 或 [Microsoft Edge 安装步骤](../INSTALL.md#microsoft-edge) 加载扩展。双站收取需要 1.4.0 或更高版本。本机服务独立显示版本，更新服务时可保留已连接的扩展。打开[批处理页](http://127.0.0.1:18768/batch.html)。
 
 ## 切换课程
 

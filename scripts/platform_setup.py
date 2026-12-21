@@ -9,6 +9,7 @@ import sys
 import tempfile
 import time
 import zipfile
+import service_update
 
 ROOT = Path(__file__).resolve().parents[1]
 DIRECTORIES = {'codex': '.codex/skills', 'cursor': '.cursor/skills',
@@ -18,7 +19,7 @@ PLATFORMS = [*DIRECTORIES, 'doubao', 'chatgpt']
 
 def files():
     # Deliberate allowlist: never package classroom outputs, credentials or caches.
-    for name in ('SKILL.md', 'README.md', 'INSTALL.md'):
+    for name in ('SKILL.md', 'README.md', 'INSTALL.md', 'update-service.cmd'):
         p = ROOT / name
         if p.is_file():
             yield p, Path(name)
@@ -61,6 +62,11 @@ def install(a):
     result = {'status': 'planned', 'platform': a.platform, 'path': str(target)}
     if not a.apply:
         return result
+    if target.exists() and a.update:
+        current = service_update.report(target / 'scripts')
+        if current.get('busy') and current['state'] != 'other':
+            raise ValueError('批处理任务尚未结束，保留当前安装。请等本批完成后再执行更新。')
+        result['service_before_update'] = current
     base = target.parent
     base.mkdir(parents=True, exist_ok=True)
     stage = Path(tempfile.mkdtemp(prefix='siyuan-install-', dir=base))
@@ -88,11 +94,15 @@ def install(a):
             shutil.rmtree(stage)
     result.update(status='installed', backup=str(backup) if backup else None,
                   next='在目标客户端新建会话，调用 siyuan-class-notes 并读取 references/platforms.md。')
+    if a.update:
+        result['service_check'] = [sys.executable, str(target / 'scripts' / 'service_update.py')]
+        result['next'] = '检查本机服务。新版可在批处理页应用更新，旧版需在原安装目录运行 service_update.py --apply。核对服务与队列后再确认升级完成。'
     return result
 
 def doctor(a):
     packages = {'PPT': 'pptx', 'images': 'PIL', 'frames': 'cv2', 'arrays': 'numpy', 'ASR': 'faster_whisper'}
     return {'platform': a.platform, 'python_ok': sys.version_info >= (3, 10),
+            'service': service_update.report(), 'legacy_migration_available': importlib.util.find_spec('psutil') is not None,
             'python': sys.executable, 'ffmpeg': shutil.which('ffmpeg'), 'ffprobe': shutil.which('ffprobe'),
             'packages': {k: importlib.util.find_spec(v) is not None for k, v in packages.items()},
             'model_path_exists': bool(a.model and Path(a.model).exists()),
