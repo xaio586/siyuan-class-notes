@@ -36,6 +36,10 @@ main{min-width:0}section{padding:22px 25px;margin-bottom:18px}
 #connection::before{content:"";width:7px;height:7px;border-radius:50%;background:currentColor}
 #connection[data-state=up]{color:#8adabe}#connection[data-state=busy]{color:#efd096}#connection[data-state=down]{color:#ffb092}
 #reconnect{padding:3px 11px;font-size:13px}
+#service-version[data-state=down]{color:#ffb092}
+#service-help:not([hidden]){display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin-top:12px;color:#efd096;font-size:14px}
+#service-help span{flex:1 1 260px}
+#service-retry{font-size:13px;padding:5px 12px}
 details{margin-top:12px}summary{cursor:pointer;color:#a6bde2;font-size:14px;width:fit-content}textarea{display:block;width:100%;min-height:95px;background:#171b22;color:inherit;border:1px solid #526681;padding:14px;border-radius:10px;margin:10px 0}
 .picker{display:flex;gap:8px;align-items:center;color:#b7c5d9;font-size:14px}
 #actions{margin:17px 0 7px}#selection{color:#bbd4fd;font-size:14px}#jobs{margin-top:14px}
@@ -62,8 +66,9 @@ details{margin-top:12px}summary{cursor:pointer;color:#a6bde2;font-size:14px;widt
 <p class="explain">在同一浏览器打开 <a href="https://lms.xjtu.edu.cn/user/index#/" target="_blank" rel="noopener">思源学堂</a> 的录播列表或 <a href="https://class.xjtu.edu.cn/" target="_blank" rel="noopener">在线学习平台</a> 的「我的课程」「录播教材」。回到这里，两站课程会合并到左侧。</p>
 <div class="bar spread connection-row">
  <label class="picker"><input type="checkbox" id="auto" checked>打开或返回此页时自动收取</label>
- <div class="bar"><span id="service-version"></span><span id="connection" role="status">扩展待检测</span><button id="reconnect" hidden>重新连接</button></div>
+ <div class="bar"><span id="service-version" role="status">本机服务检测中</span><span id="connection" role="status">扩展待检测</span><button id="reconnect" hidden>重新连接</button></div>
 </div>
+<div id="service-help" hidden><span id="service-error" role="alert"></span><button id="service-retry" type="button">重新检测服务</button></div>
 <div id="update-notice" hidden>
  <div class="bar spread"><strong id="update-title"></strong><button id="apply-update" type="button"></button></div>
  <p id="update-help"></p><textarea id="update-copy" aria-label="给 AI 的服务更新指令" hidden readonly></textarea>
@@ -150,14 +155,26 @@ async function ext(action,source){
  }
 }
 async function post(path,data){
+ if(serviceDown)throw bridgeError('offline','本机服务未连接，操作未提交。');
+ try{return await submit(path,data)}
+ catch(e){
+  // A lost POST response does not tell us whether the action ran.
+  if(e instanceof TypeError||e.name==='TimeoutError'){
+   pollService();
+   throw Error('未收到操作结果，请核对最新队列后再试。');
+  }
+  throw e;
+ }
+}
+async function submit(path,data){
  // A restart rotates the local session. A 403 is returned before any action runs.
  for(let i=0;i<2;i++){
   if(!token){
-   const session=await fetch('/api/session',{cache:'no-store'});
+   const session=await fetch('/api/session',{cache:'no-store',signal:AbortSignal.timeout(8000)});
    if(!session.ok)throw Error('无法读取本机服务会话，请检查批处理服务。');
    token=(await session.json()).token;
   }
-  const response=await fetch(path,{method:'POST',headers:{'Content-Type':'application/json','X-Session':token},body:JSON.stringify(data)});
+  const response=await fetch(path,{method:'POST',headers:{'Content-Type':'application/json','X-Session':token},body:JSON.stringify(data),signal:AbortSignal.timeout(20000)});
   if(response.status===403){token=null;continue}
   const result=await response.json();
   if(!response.ok)throw Error(result.error||'本机请求失败');
@@ -183,7 +200,7 @@ const courseOf=source=>{
  return match?(match[1]==='class'?'class:':'')+match[2]:'unknown';
 };
 let courseIndex={},rawRows=[],multiSite=false;
-let service=null,updating=false;
+let service=null,updating=false,serviceDown=false;
 const upgradePrompt='请更新我正在使用的思源课堂笔记本机服务。先检查 18768 端口、原技能目录和任务状态，保留输出目录、模型、队列与笔记。阅读该目录的 INSTALL.md，在原启动环境运行 python scripts/service_update.py 检查。仅在确认是本项目的空闲旧服务后运行 python scripts/service_update.py --apply 并保持服务运行。不要按端口强杀进程。验证 /api/batch 已返回 courses、service 和原队列，再告诉我结果。';
 function showService(data){
  const hadOldService=service===null&&!$('update-notice').hidden;
@@ -414,29 +431,71 @@ function render(jobs,courses={}){
  if(activeCourse!=='all'&&!groups.has(activeCourse))activeCourse=jobs.length?groupOf(jobs.at(-1)):'all';
  drawList();
 }
+async function readQueue(){
+ const response=await fetch('/api/batch',{cache:'no-store',signal:AbortSignal.timeout(8000)});
+ if(!response.ok)throw Error('本机队列返回 HTTP '+response.status+'，请检查服务窗口。');
+ const data=await response.json();
+ if(!Array.isArray(data?.jobs))throw Error('18768 端口未返回课堂队列，请核对启动的服务。');
+ return data;
+}
 async function refresh(){
  const seq=++request;
- const response=await fetch('/api/batch',{cache:'no-store'});
- if(!response.ok)throw Error('无法读取本机回放队列，请检查批处理服务。');
- const data=await response.json();
+ let data;
+ try{
+  try{data=await readQueue()}
+  catch(e){
+   // Retry only a read. A brief restart should not cancel the current batch.
+   if(serviceDown||updating||seq<applied||!(e instanceof TypeError||e.name==='TimeoutError'))throw e;
+   await sleep(700);data=await readQueue();
+  }
+ }catch(e){
+  if(seq>applied&&!updating){
+   applied=seq;serviceDown=true;token=null;running=false;
+   $('service-version').dataset.state='down';
+   $('service-version').textContent='本机服务未连接';
+   $('service-help').hidden=false;$('update-notice').hidden=true;
+   $('service-error').textContent=(e instanceof TypeError||e.name==='TimeoutError'
+    ?'无法连接本机 18768 端口。若服务已退出，请用原启动器启动并保持运行。'
+    :e instanceof SyntaxError?'18768 端口返回的内容无法读取，请核对服务。':e.message)+
+    '页面会自动重试，当前列表可能不是最新的。';
+   $('sync').disabled=true;$('start').disabled=true;$('add').disabled=true;
+   $('status').hidden=true;
+  }
+  throw bridgeError('offline','未能读取队列，请检查本机服务。');
+ }
  let catalog;
  try{
-  const res=await fetch('/0/library.json',{cache:'no-store'});
+  const res=await fetch('/0/library.json',{cache:'no-store',signal:AbortSignal.timeout(4000)});
   if(res.ok)catalog=await res.json();
  }catch{}
  if(seq>applied){
   applied=seq;
+  const recovered=serviceDown;
+  serviceDown=false;$('service-help').hidden=true;$('service-version').dataset.state='up';
   if(Array.isArray(catalog))finished=new Set(catalog.map(r=>String(r.id)));
   multiSite=!!data.courses;
   showService(data);
   render(data.jobs,data.courses);
+  if(recovered){
+   $('sync').disabled=scanning||updating;$('start').disabled=running||updating;$('add').disabled=false;
+   $('status').hidden=false;
+   $('status').textContent='本机服务已恢复，队列已刷新。'+(running?'':'请核对任务状态后再开始。');
+   if(!running&&!scanning&&!updating)schedule();
+  }
  }
  return data;
 }
 function reportError(e){
- $('status').textContent=e instanceof TypeError&&/fetch/i.test(e.message)
-  ?'暂时无法访问本机批处理服务，请检查服务是否在运行。':e.message;
+ if(e.kind!=='offline')$('status').textContent=e.message;
 }
+let polling=null;
+function pollService(){
+ if(updating||polling)return polling;
+ $('service-retry').disabled=true;
+ polling=refresh().catch(reportError).finally(()=>{polling=null;$('service-retry').disabled=false});
+ return polling;
+}
+$('service-retry').onclick=pollService;
 $('sort-order').onchange=()=>{rows=sortJobs(rows,$('sort-order').value);drawList()};
 async function mergeReplays(items,cards=[],recent=null){
  const known=new Map(rawRows.map(r=>[r.source,r])),fresh=items.filter(r=>!known.has(r.source));
@@ -486,6 +545,7 @@ async function restoreIdlePage(error,explicit){
 let scanAgain=false;
 async function collect(automatic=false,explicitReconnect=false){
  if(updating)return;
+ if(serviceDown){await pollService();return}
  if(automatic&&(!$('auto').checked||running||document.hidden))return;
  if(scanning){if(automatic)scanAgain=true;return}
  scanning=true;$('sync').disabled=true;const before=choice;
@@ -540,7 +600,7 @@ async function collect(automatic=false,explicitReconnect=false){
   }
   reportError(e);
  }finally{
-  scanning=false;$('sync').disabled=false;
+  scanning=false;$('sync').disabled=serviceDown||updating;
   if(service?.update_available&&!updating&&!running&&!service.restarting&&!rawRows.some(r=>!['queued','review','failed'].includes(r.state)))$('apply-update').disabled=false;
   if(scanAgain){scanAgain=false;schedule()}
  }
@@ -580,7 +640,12 @@ async function connectOne(row){
   if(!media.teacher)throw Error('未取得老师路');
   await post('/api/media',{lesson:row.id,media});
   await post('/api/batch',{action:'ready',lesson:row.id});success=true;selected.delete(row.id);
- }catch(e){if(claimed)await post('/api/batch',{action:'failed',lesson:row.id}).catch(()=>{});$('status').textContent='回放 '+row.id+'：'+e.message}
+ }catch(e){
+  // A failed claim may still have reached the server. Do not loop on a queued copy.
+  if(!claimed)running=false;
+  else await post('/api/batch',{action:'failed',lesson:row.id}).catch(()=>{});
+  $('status').textContent='回放 '+row.id+'：'+e.message;
+ }
  finally{if(success)await ext('close',row.source).catch(()=>{})}
 }
 $('start').onclick=async()=>{
@@ -592,6 +657,7 @@ $('start').onclick=async()=>{
   const capabilities=await refresh();if(capabilities.parallel_sync!==3)throw Error('当前服务仍为串行版。请等待正在处理的课堂完成，再重启课堂批处理服务。');const ping=await ext('ping');if(!ping.batch)throw Error('当前扩展版本未提供批处理功能，请升级思源课堂回放连接。');
   while(running){
    await refresh();
+   if(!running)break;
    for(const row of rows){
     if(inflight.size>=3)break;
     if(row.state==='queued'&&batch.has(row.id)&&!inflight.has(row.id)){
@@ -607,8 +673,8 @@ $('start').onclick=async()=>{
   await Promise.allSettled([...inflight.values()]);await refresh();
   if(running)$('status').textContent='本批同步和素材处理已结束。失败项可重试，素材就绪项目由当前 AI 继续整理纪要。';
  }catch(e){$('status').textContent=e.message}
- finally{running=false;$('start').disabled=false}
+ finally{running=false;$('start').disabled=serviceDown||updating}
 };
 
-refresh().then(schedule).catch(reportError);setInterval(()=>{if(!updating)refresh().catch(reportError)},5000);
+refresh().then(schedule).catch(reportError);setInterval(pollService,5000);
 </script></html>

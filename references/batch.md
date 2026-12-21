@@ -12,6 +12,8 @@ python scripts/serve_lesson.py --root OUTPUT_PARENT --batch --model auto --deps 
 
 `--deps` 在依赖已安装时可省略；默认 auto 首次可能下载模型。可传本机模型路径，或用 `--model none` 仅提取素材。
 
+启动后请确认 `/api/batch` 能返回原队列。前台运行需保留服务窗口。若从 AI 启动，请在启动命令结束后再次检查服务仍能响应。服务退出后按原参数重启，批处理页会自动重新检测，恢复后核对任务再继续。
+
 第一次使用按 [Google Chrome 安装步骤](../INSTALL.md#google-chrome) 或 [Microsoft Edge 安装步骤](../INSTALL.md#microsoft-edge) 加载扩展。双站收取需要 1.4.0 或更高版本。本机服务独立显示版本，更新服务时可保留已连接的扩展。打开[批处理页](http://127.0.0.1:18768/batch.html)。
 
 ## 切换课程

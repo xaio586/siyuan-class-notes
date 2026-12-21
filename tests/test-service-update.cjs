@@ -13,6 +13,7 @@ const lesson=source=>({source,title:(source===old?'微积分':'机械设计')+' 
   const p=await browser.newPage({viewport:{width:420,height:820}});
   p.setDefaultTimeout(7000);
   let service=null,restarts=0,session=1,scans=0;
+  let offline=false,failOnce=false,reads=0;
   const jobs=[],errors=[],actions=[];
   p.on('pageerror',e=>errors.push(e.message));
   await p.route('**/*',route=>{
@@ -30,8 +31,13 @@ const lesson=source=>({source,title:(source===old?'微积分':'机械设计')+' 
     return send({restarting:true});
    }
    if(url.pathname!=='/api/batch')return route.abort();
+   if(req.method()==='GET'){
+    reads++;
+    if(offline||failOnce){failOnce=false;return route.abort('connectionrefused')}
+   }
    if(req.method()==='POST'){
     const body=req.postDataJSON();actions.push(body.action);
+    if(body.action==='claim')return route.abort('connectionreset');
     assert.equal(body.action,'add');
     for(const source of body.sources){
      if(!service)assert.equal(source,old);
@@ -77,5 +83,41 @@ const lesson=source=>({source,title:(source===old?'微积分':'机械设计')+' 
   assert.equal(await p.locator('.job input:checked').count(),1);
   assert.deepEqual(errors,[]);assert.deepEqual(actions,['add','add']);
   console.log('PASS stale service notice, LMS partial sync, recovery, busy guard, local update and selection preservation');
+  const hint=p.locator('#service-help'),version=p.locator('#service-version');
+  const lastScans=scans,priorReads=reads;
+  failOnce=true;
+  await p.evaluate(()=>refresh());
+  assert.ok(reads>=priorReads+2);assert.ok(await hint.isHidden());
+  offline=true;
+  await p.evaluate(()=>pollService());
+  await hint.waitFor();
+  assert.match(await version.innerText(),/未连接/);
+  assert.match(await p.locator('#connection').innerText(),/扩展已连接/);
+  assert.ok(await p.locator('#start').isDisabled());
+  assert.ok(await p.locator('#status').isHidden());
+  offline=false;session++;
+  await p.click('#service-retry');
+  await hint.waitFor({state:'hidden'});
+  assert.match(await version.innerText(),/1\.4\.2/);
+  assert.match(await p.locator('#status').innerText(),/已恢复/);
+  assert.ok(await p.locator('#start').isEnabled());
+  assert.equal(scans,lastScans);
+  // Restore with automatic collection enabled. Never start lessons on reconnect.
+  offline=true;
+  await p.evaluate(()=>pollService());
+  await p.check('#auto');
+  await p.evaluate(()=>clearTimeout(timer));
+  offline=false;
+  await hint.waitFor({state:'hidden',timeout:8500});
+  await p.locator('#status').filter({hasText:'已收取'}).waitFor();
+  assert.ok(scans>lastScans);
+  assert.equal(await p.locator('.job input:checked').count(),1);
+  assert.deepEqual(actions,['add','add']);assert.deepEqual(errors,[]);
+  console.log('PASS transient read retry, offline vs extension, manual and automatic recovery without duplicate actions');
+  await p.click('#start');
+  await p.locator('#status').filter({hasText:'未收到操作结果'}).waitFor();
+  await p.locator('#start:enabled').waitFor();
+  assert.deepEqual(actions,['add','add','claim']);assert.deepEqual(errors,[]);
+  console.log('PASS lost claim response pauses the batch without replaying the request');
  }finally{await browser.close()}
 })().catch(e=>{console.error(e);process.exitCode=1});
