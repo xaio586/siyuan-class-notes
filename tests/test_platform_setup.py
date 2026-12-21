@@ -43,7 +43,7 @@ class InstallationTests(unittest.TestCase):
             self.call('pack','--platform','doubao','--out',out)
             with zipfile.ZipFile(out) as z:
                 names=z.namelist()
-                for f in ['SKILL.md','INSTALL.md','scripts/platform_setup.py','scripts/asr_models.py','scripts/replay_errors.py','assets/classroom-themes.js','assets/classroom-zoom.js','extension/manifest.json']:
+                for f in ['SKILL.md','INSTALL.md','scripts/platform_setup.py','scripts/asr_models.py','scripts/replay_errors.py','scripts/school_catalog.py','assets/classroom-themes.js','assets/classroom-zoom.js','extension/manifest.json','extension/class-catalog.js']:
                     self.assertIn('siyuan-class-notes/'+f,names)
                 self.assertFalse(any('/output/' in n or n.endswith(('.ogg','.mp4','.env')) for n in names))
 

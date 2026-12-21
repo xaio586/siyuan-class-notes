@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "思源课堂回放连接",
-  "version": "1.3.2",
+  "version": "1.4.0",
   "action": {"default_title": "打开思源课堂批处理"},
   "permissions": [
     "tabs",
@@ -9,6 +9,8 @@
     "scripting"
   ],
   "host_permissions": [
+    "https://class.xjtu.edu.cn/*",
+    "https://class-rms.xjtu.edu.cn/*",
     "https://lms.xjtu.edu.cn/*",
     "https://rms-v5.xjtu.edu.cn/*",
     "https://lms-new.xjtu.edu.cn/*"
@@ -28,6 +30,8 @@
     },
     {
       "matches": [
+        "https://class.xjtu.edu.cn/course/*",
+        "https://class-rms.xjtu.edu.cn/*",
         "https://lms.xjtu.edu.cn/*",
         "https://rms-v5.xjtu.edu.cn/*",
         "https://lms-new.xjtu.edu.cn/*"

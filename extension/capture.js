@@ -1,8 +1,15 @@
 let busy=false;
 function routeOf(v){
+ try{
+  const src=new URL(v.currentSrc||v.src);
+  if(src.hostname==='review-class.xjtu.edu.cn'){
+   const track=src.pathname.match(/\/([02])-[^/]*\.mp4$/i)?.[1];
+   if(track)return track==='0'?'teacher':'computer';
+  }
+ }catch{}
  const text=[v.currentSrc,v.src,v.id,v.className,v.getAttribute('aria-label'),v.getAttribute('title')].join(' ').toLowerCase();
- if(/instructor|teacher|老师路|教师路/.test(text))return 'teacher';
- if(/encoder|computer|电脑路|课件路/.test(text))return 'computer';
+ if(/instructor|teacher|老师路|教师路|教师画面|老师画面/.test(text))return 'teacher';
+ if(/encoder|computer|电脑路|课件路|课件画面|电脑画面/.test(text))return 'computer';
  return null;
 }
 setInterval(async()=>{if(busy)return;busy=true;try{

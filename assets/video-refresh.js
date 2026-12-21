@@ -6,7 +6,10 @@ function ext(action,source){
  return readerBridge(action,source);
 }
 b.onclick=async()=>{
-const source=foot.querySelector('a').href,lesson=source.split('/').pop();
+const source=foot.querySelector('a').href;
+// The local lesson ID is namespaced and may differ from the school's activity ID.
+const lesson=(typeof DATA!=='undefined'&&DATA.media_prefix?.match(/^\/media\/([1-9]\d*)$/)?.[1])
+ ||location.pathname.match(/\/([1-9]\d*)\/index\.html$/)?.[1]||source.split('/').pop();
 if(location.origin!=='http://127.0.0.1:18768'){status.textContent='请先启动课堂连接服务，然后打开连接版页面：';const a=document.createElement('a');a.href='http://127.0.0.1:18768/'+lesson+'/index.html';a.textContent='打开连接版';status.append(a);return;}
 b.disabled=true;
 try{

@@ -53,15 +53,15 @@ details{margin-top:12px}summary{cursor:pointer;color:#a6bde2;font-size:14px;widt
 <div class="workspace">
 <aside><h2>我的课程 <span id="course-count"></span></h2><nav id="courses" aria-label="按课程筛选"></nav><small id="side-info">收取回放后可在这里切换课程。切换时会取消勾选，已开始的任务继续运行。</small></aside>
 <main>
-<section><div class="bar spread"><h2>从学校列表选择回放</h2><button id="sync">收取已打开的旧版回放列表</button></div>
-<p class="explain">在同一浏览器打开旧版课程的录播列表，换课或翻页后回到这里。只收取已加载的回放，重复条目自动合并。</p>
+<section><div class="bar spread"><h2>从学校列表选择回放</h2><button id="sync">收取已打开的课程和回放</button></div>
+<p class="explain">在同一浏览器打开 <a href="https://lms.xjtu.edu.cn/user/index#/" target="_blank" rel="noopener">思源学堂</a> 的录播列表或 <a href="https://class.xjtu.edu.cn/" target="_blank" rel="noopener">在线学习平台</a> 的「我的课程」「录播教材」。回到这里，两站课程会合并到左侧。</p>
 <div class="bar spread connection-row">
  <label class="picker"><input type="checkbox" id="auto" checked>打开或返回此页时自动收取</label>
  <div class="bar"><span id="connection" role="status">扩展待检测</span><button id="reconnect" hidden>重新连接</button></div>
 </div>
-<p id="status" role="status">请在同一浏览器打开旧版思源学堂的录播列表。</p>
+<p id="status" role="status">请在同一浏览器打开学校的课程或录播列表。</p>
 <details id="diagnostics" hidden><summary>收取详情</summary><small id="details"></small> <button id="diagnose">导出列表诊断</button></details>
-<details><summary>备用 · 手动添加链接</summary><textarea id="sources" aria-label="旧版回放链接，每行一个" placeholder="https://lms.xjtu.edu.cn/course/课程号/learning-activity#/活动号"></textarea><button id="add">添加到队列</button> <small>每行一条，只添加课程录播。重复链接自动忽略。</small></details></section>
+<details><summary>备用 · 手动添加链接</summary><textarea id="sources" aria-label="学校回放链接，每行一个" placeholder="https://lms.xjtu.edu.cn/course/课程号/learning-activity#/活动号&#10;https://class.xjtu.edu.cn/course/课程号/learning-activity#/活动号"></textarea><button id="add">添加到队列</button> <small>每行一条，只添加课程录播。重复链接自动忽略。</small></details></section>
 <section><div class="bar spread"><div><h2 id="course-heading">全部课程</h2><small id="total"></small></div>
 <label class="picker" for="sort-order">按上课时间 <select id="sort-order"><option value="desc">倒序 · 最新在前</option><option value="asc">正序 · 最早在前</option></select></label></div>
 <div class="bar" id="actions">
@@ -169,8 +169,45 @@ function sortJobs(jobs,order){return [...jobs].sort((a,b)=>{
  if(ta!==tb)return (order==='asc'?1:-1)*(ta-tb);
  return String(a.id).localeCompare(String(b.id),undefined,{numeric:true});
 })}
-// Course identity is the legacy LMS course ID. Titles are display labels only.
-const courseOf=source=>String(source).match(/^https:\/\/lms\.xjtu\.edu\.cn\/course\/(\d+)\/learning-activity#\/\d+$/)?.[1]||'unknown';
+const courseOf=source=>{
+ const match=String(source).match(/^https:\/\/(lms|class)\.xjtu\.edu\.cn\/course\/([1-9]\d{0,14})\/learning-activity#\/[1-9]\d{0,14}$/);
+ return match?(match[1]==='class'?'class:':'')+match[2]:'unknown';
+};
+let courseIndex={},rawRows=[],multiSite=false;
+let visibleSources=new Set(),recentCourse=null;
+const groupKey=key=>courseIndex[key]?.key||key;
+const groupOf=row=>groupKey(courseOf(row.source));
+const platform=source=>courseOf(source).startsWith('class:')?'在线学习平台':'思源学堂';
+// Keep both real sources in the queue. Group only unambiguous cross-site
+// pairs at the same class time. Never lose a running or reviewed item.
+function uniqueLessons(jobs){
+ const slots=new Map(),out=[];
+ for(const row of jobs){
+  const time=lessonTime(row);
+  if(time===null){out.push(row);continue}
+  const key=groupOf(row)+'/'+time;
+  if(!slots.has(key))slots.set(key,[]);
+  slots.get(key).push(row);
+ }
+ function score(r){
+  if(['connecting','processing','ready'].includes(r.state))return 8;
+  if(finished.has(r.id))return 7;
+  if(r.state==='review')return 6;
+  if(selected.has(r.id))return 5;
+  if(r.can_transcribe)return 4;
+  if(r.state==='failed')return 3;
+  if(visibleSources.has(r.source))return courseOf(r.source)===recentCourse?2:1;
+  return 0;
+ }
+ for(const pair of slots.values()){
+  if(pair.length!==2||platform(pair[0].source)===platform(pair[1].source)){
+   out.push(...pair);continue;
+  }
+  const [primary,other]=pair.sort((a,b)=>score(b)-score(a));
+  out.push({...primary,alternative:other.source});
+ }
+ return out;
+}
 function courseName(title){
  const prefix=String(title||'').split(/\d{4}[-/.年]\d{1,2}[-/.月]\d{1,2}/)[0].trim();
  // Leave spaces within course names intact. Strip only a trailing room code.
@@ -181,7 +218,7 @@ function getSetting(key){try{return sessionStorage.getItem('sy-batch-'+key)}catc
 function setSetting(key,value){try{sessionStorage.setItem('sy-batch-'+key,value)}catch{}}
 let activeCourse=getSetting('course'),groups=new Map(),lastSnapshot='',lastCourses='',scanning=false;
 let request=0,applied=0,choice=0,lastScan='';
-function belongs(row){return activeCourse==='all'||courseOf(row.source)===activeCourse}
+function belongs(row){return activeCourse==='all'||groupOf(row)===activeCourse}
 let available=new Set();
 function updateCount(){
  const button=$('select-all'),all=available.size>0&&selected.size===available.size;
@@ -210,7 +247,8 @@ function drawList(){
   $('courses').replaceChildren(...options.map(([id,item])=>{
    const b=document.createElement('button'),s=document.createElement('span'),n=document.createElement('b');
    b.type='button';b.dataset.course=id;s.textContent=item.name;n.textContent=item.count;
-   b.title=item.name+(/^\d+$/.test(id)?' · 课程号 '+id:'');b.append(s,n);
+   const online=item.online||item.code;
+   b.title=item.name+(id==='all'?'':' · '+(online&&item.lms?'思源学堂 / 在线学习平台':online?'在线学习平台':'思源学堂'));b.append(s,n);
    b.onclick=()=>{choice++;choose(id)};return b;
   }));
  }
@@ -229,7 +267,13 @@ function drawList(){
  const list=shown.map(jobElement);
  if(!shown.length){
   const empty=document.createElement('div');empty.className='empty';
-  empty.textContent='打开旧版课程的录播列表，回到这里即可收取。';list.push(empty);
+  const online=groups.get(activeCourse)?.online;
+  if(online){
+   const a=document.createElement('a');a.href='https://class.xjtu.edu.cn/course/'+online+'/lesson#/';
+   a.target='_blank';a.rel='noopener';a.textContent='打开这门课的录播教材 ↗';
+   empty.append('已收取课程，暂未读到回放。',a,'，加载后回到这里。');
+  }else empty.textContent='请在学校页面打开这门课的「录播教材」，回到这里即可收取。';
+  list.push(empty);
  }
  $('jobs').replaceChildren(...list);
 }
@@ -241,7 +285,11 @@ function jobElement(row){
  const label=document.createElement('label'),title=document.createElement('span'),state=document.createElement('span');
  state.className='state';state.textContent=done?'已整理 · 可阅读':row.message;title.append(row.title||'回放 '+row.id,state);label.append(c,title);
  const meta=document.createElement('div');meta.className='jobmeta';
- const a=document.createElement('a');a.href=row.source;a.target='_blank';a.rel='noopener';a.textContent='学校回放';meta.append(a);
+ for(const source of [row.source,row.alternative].filter(Boolean)){
+  const a=document.createElement('a');a.href=source;a.target='_blank';a.rel='noopener';
+  a.textContent=row.alternative||platform(source)==='在线学习平台'?platform(source)+' ↗':'学校回放';
+  a.title=source===row.source?'本次连接使用此入口':'同一节课的另一个入口';meta.append(a);
+ }
  if(finished.has(String(row.id))){
   const link=document.createElement('a');link.textContent='打开笔记 ↗';link.className='read-note';
   link.href='/0/library.html#'+row.id;link.target='_blank';link.rel='noopener';meta.prepend(link);
@@ -273,25 +321,34 @@ function jobElement(row){
  }
  meta.append(small);d.append(label,meta);return d;
 }
-function render(jobs){
- const signature=JSON.stringify([jobs,$('sort-order').value,running,[...finished]]);
+function render(jobs,courses={}){
+ const signature=JSON.stringify([jobs,courses,$('sort-order').value,running,[...finished],recentCourse,[...visibleSources]]);
  if(lastSnapshot===signature)return;
- lastSnapshot=signature;groups=new Map();
- for(const row of jobs){
-  const id=courseOf(row.source);
+ lastSnapshot=signature;groups=new Map();courseIndex=courses;rawRows=jobs;
+ const ensure=key=>{
+  const id=groupKey(key);
   if(!groups.has(id))groups.set(id,{count:0,names:new Map()});
-  const g=groups.get(id),name=courseName(row.title);g.count++;
+  const g=groups.get(id);
+  if(key.startsWith('class:code:'))g.code=key.slice(11);
+  else if(key.startsWith('class:'))g.online=key.slice(6);else g.lms=key;
+  return g;
+ };
+ for(const key of Object.keys(courses))ensure(key);
+ const merged=uniqueLessons(jobs);
+ for(const row of merged){
+  const g=ensure(courseOf(row.source)),name=courseName(row.title);g.count++;
   if(name)g.names.set(name,(g.names.get(name)||0)+1);
  }
  const repeats=new Set(),seen=new Set();
  for(const [id,g] of groups){
-  g.name=[...g.names].sort((a,b)=>b[1]-a[1])[0]?.[0]||(id==='unknown'?'未识别课程':'课程 '+id);
+  g.name=courses[id]?.name||[...g.names].sort((a,b)=>b[1]-a[1])[0]?.[0]||(id==='unknown'?'未识别课程':'课程 '+(g.online||id));
   if(seen.has(g.name))repeats.add(g.name);seen.add(g.name);delete g.names;
  }
- for(const [id,g] of groups)if(repeats.has(g.name))g.name+=' · '+id;
+ for(const [id,g] of groups)if(repeats.has(g.name))g.name+=' · '+(id.startsWith('class:')?'在线 '+(g.online||g.code):id);
  // All jobs stay visible to the background connection loop, even across filter changes.
- rows=sortJobs(jobs,$('sort-order').value);
- if(activeCourse!=='all'&&!groups.has(activeCourse))activeCourse=jobs.length?courseOf(jobs.at(-1).source):'all';
+ rows=sortJobs(merged,$('sort-order').value);
+ activeCourse=groupKey(activeCourse);
+ if(activeCourse!=='all'&&!groups.has(activeCourse))activeCourse=jobs.length?groupOf(jobs.at(-1)):'all';
  drawList();
 }
 async function refresh(){
@@ -306,8 +363,9 @@ async function refresh(){
  }catch{}
  if(seq>applied){
   applied=seq;
-  if(Array.isArray(catalog))finished=new Set(catalog.map(r=>r.id));
-  render(data.jobs);
+  if(Array.isArray(catalog))finished=new Set(catalog.map(r=>String(r.id)));
+  multiSite=!!data.courses;
+  render(data.jobs,data.courses);
  }
  return data;
 }
@@ -316,15 +374,27 @@ function reportError(e){
   ?'暂时无法访问本机批处理服务，请检查服务是否在运行。':e.message;
 }
 $('sort-order').onchange=()=>{rows=sortJobs(rows,$('sort-order').value);drawList()};
-async function mergeReplays(items){
- const known=new Map(rows.map(r=>[r.source,r])),fresh=items.filter(r=>!known.has(r.source));
+async function mergeReplays(items,cards=[],recent=null){
+ const known=new Map(rawRows.map(r=>[r.source,r])),fresh=items.filter(r=>!known.has(r.source));
+ if(!multiSite&&(cards.length||items.some(r=>courseOf(r.source).startsWith('class:')))){
+  throw Error('已检测到在线学习平台。请在当前任务结束后重启新版课堂批处理服务，再刷新本页。');
+ }
+ const updates=cards.filter(c=>courseIndex[c.key]?.name!==c.name);
+ for(let i=0;i<updates.length;i+=20)await post('/api/batch',{action:'courses',courses:updates.slice(i,i+20)});
  const missing=items.filter(r=>!known.has(r.source)||(!courseName(known.get(r.source).title)&&courseName(r.title)));
  // Keep each JSON POST below the service's 32 KiB limit even with long CJK names.
  for(let i=0;i<missing.length;i+=20){
   const chunk=missing.slice(i,i+20);
   await post('/api/batch',{action:'add',sources:chunk.map(r=>r.source),titles:Object.fromEntries(chunk.filter(r=>r.title).map(r=>[r.source,r.title]))});
  }
- if(missing.length)await refresh();
+ // Prefer a currently open school list to a historical, unstarted duplicate.
+ // Existing progress and an explicit selection take precedence over recency.
+ if(items.length&&!running){
+  visibleSources=new Set(items.map(r=>r.source));
+  recentCourse=recent;
+ }
+ if(missing.length||updates.length)await refresh();
+ else if(items.length&&!running)render(rawRows,courseIndex);
  return fresh;
 }
 // Reload only an idle local tab with a stale page bridge, never the extension.
@@ -362,31 +432,35 @@ async function collect(automatic=false,explicitReconnect=false){
   const result=await ext('catalog'),d=result.diagnostic||{};
   latestDiagnostic=d;$('diagnostics').hidden=false;
   const details='学校页 '+(d.pages||0)+' 个，已读取框架 '+(d.frames||0)+' 个，回放行 '+(d.rows||0)+' 条，缺少入口 '+(d.missingEntry||0)+' 条，入口歧义 '+(d.ambiguous||0)+' 条，休眠 '+(d.sleeping||0)+' 页，超时 '+(d.timedOut||0)+' 页，读取失败 '+(d.failedPages||0)+' 页，活动编号匹配 '+(d.angularMatched||0)+' 条，活动数据不可读 '+(d.angularUnavailable||0)+' 条。';
-  $('details').textContent=details;
+  $('details').textContent=details+(ping.classCatalog?'思源学堂 '+(d.lmsPages||0)+' 页，在线学习平台 '+(d.classPages||0)+' 页。':'当前扩展仅收取旧站，升级至 1.4.0 后可合并在线学习平台。');
   const skipped=(d.sleeping||0)+(d.timedOut||0);
   const items=[...new Map((result.replays||[]).filter(r=>courseOf(r.source)!=='unknown').map(r=>[r.source,r])).values()];
-  if(!items.length){
+  const cards=(result.courses||[]).filter(c=>/^class:(?:[1-9]\d{0,14}|code:[A-Z0-9._-]{3,50})$/.test(c.key)&&c.name);
+  const notice=(d.listFailed||d.listPartial?'在线学习平台部分列表未读全，请回到录播教材页加载后重试。':'')+
+   (d.failedPages?'部分学校页读取失败，请检查扩展的站点访问权限。':'')+
+   (!ping.classCatalog&&ping.version?'如需同步在线学习平台，请更新并重新加载扩展至 1.4.0。':'');
+  if(!items.length&&!cards.length){
    lastScan='';
-   $('status').textContent=skipped
-    ?'扩展已连接，'+skipped+' 个学校标签页休眠或响应超时。请切回录播列表，等显示影片长度后再回来。已保留历史课程。'
-    :d.failedPages?'扩展已连接，但无法读取学校页。请检查思源学堂的站点访问权限。'
-    :'未读到旧版录播列表，已保留历史课程。请在同一浏览器打开能看到影片长度的课程录播列表，再点收取。';
+   $('status').textContent=(skipped?'有 '+skipped+' 个学校标签页休眠或响应超时。':'')+
+    '未读到新课程或回放，已保留历史课程。请在同一浏览器打开「我的课程」或「录播教材」后再收取。'+notice;
    return;
   }
-  const ids=new Set(items.map(r=>courseOf(r.source)));
-  const key=JSON.stringify([result.preferredCourse,result.accessed,items.map(r=>r.source).sort()]);
+  const key=JSON.stringify([result.preferredCourse,result.accessed,items.map(r=>r.source).sort(),cards]);
   const unchanged=automatic&&key===lastScan;
-  const fresh=await mergeReplays(items);
-  const addedIds=new Set(fresh.map(r=>courseOf(r.source)));
-  const preferred=ids.has(result.preferredCourse)?result.preferredCourse:
+  const beforeCount=rows.length;
+  const fresh=await mergeReplays(items,cards,result.preferredCourse);
+  const ids=new Set([...items.map(groupOf),...cards.map(c=>groupKey(c.key))]);
+  const addedIds=new Set(fresh.map(groupOf));
+  const current=groupKey(result.preferredCourse);
+  const preferred=ids.has(current)?current:
    ids.size===1?[...ids][0]:addedIds.size===1?[...addedIds][0]:null;
   if(!unchanged&&before===choice&&preferred&&groups.has(preferred)&&!((automatic||explicitReconnect)&&selected.size))choose(preferred);
   const names=[...ids].map(id=>groups.get(id)?.name||'课程 '+id);
   const label=names.length<=2?names.join('、'):names.length+' 门课程';
   lastScan=key;
-  $('status').textContent='已收取 '+label+' 的 '+items.length+' 条回放，新增 '+fresh.length+' 条，已有 '+(items.length-fresh.length)+' 条。'+
-    (ids.size>1?'可在左侧切换课程。':activeCourse!==preferred?'已保留当前选择，可在左侧切换课程。':'仅收取已加载的分页。')+
-    (skipped?'跳过 '+skipped+' 个休眠或超时的学校标签页。':'');
+  $('status').textContent='已收取 '+label+'，新增 '+Math.max(0,rows.length-beforeCount)+' 节回放。'+
+    (items.length?'合并后共 '+groups.size+' 门课、'+rows.length+' 节回放。':'左侧已更新，打开课程的「录播教材」后可补充回放。')+
+    (skipped?'跳过 '+skipped+' 个休眠或超时的学校标签页。':'')+notice;
  }catch(e){
   $('diagnostics').hidden=true;
   if(['worker','silent','stale','legacy'].includes(e.kind)){
@@ -411,9 +485,9 @@ $('diagnose').onclick=()=>{const url=URL.createObjectURL(new Blob([JSON.stringif
 $('add').onclick=async()=>{
  try{
   const urls=[...new Set($('sources').value.split(/\s+/).filter(Boolean))];
-  if(!urls.length||urls.some(u=>courseOf(u)==='unknown'))throw Error('请填写旧版回放链接，每行一条。');
+  if(!urls.length||urls.some(u=>courseOf(u)==='unknown'))throw Error('请填写思源学堂或在线学习平台的单节回放链接，每行一条。');
   const fresh=await mergeReplays(urls.map(source=>({source})));
-  const ids=new Set(urls.map(courseOf));
+  const ids=new Set(urls.map(u=>groupKey(courseOf(u))));
   choose(ids.size===1?[...ids][0]:'all');
   $('status').textContent='已添加 '+fresh.length+' 条，已有 '+(urls.length-fresh.length)+' 条。请勾选后开始。';
  }catch(e){reportError(e)}

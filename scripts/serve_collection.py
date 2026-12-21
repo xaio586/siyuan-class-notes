@@ -1,6 +1,7 @@
 """Serve reviewed lesson folders and stream session media, without saving video."""
 import os,json,urllib.request,urllib.error
 from pathlib import Path
+from school_catalog import player_origin
 from http.server import ThreadingHTTPServer,SimpleHTTPRequestHandler
 ROOT=Path(os.environ['SIYUAN_OUTPUT']).resolve()
 MEDIA=json.loads(os.environ.get('SIYUAN_MEDIA','{}'))
@@ -13,7 +14,7 @@ class Handler(SimpleHTTPRequestHandler):
   if len(parts)!=3:return self.send_error(404)
   url=MEDIA.get(parts[1],{}).get(parts[2])
   if not url:return self.send_error(404)
-  headers={'Referer':'https://rms-v5.xjtu.edu.cn/','User-Agent':'Mozilla/5.0'}
+  headers={'Referer':player_origin(url),'User-Agent':'Mozilla/5.0'}
   if self.headers.get('Range'):headers['Range']=self.headers['Range']
   try:
    with urllib.request.urlopen(urllib.request.Request(url,headers=headers),timeout=30) as src:

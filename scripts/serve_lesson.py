@@ -54,7 +54,10 @@ def main():
     if not 0<size<32768:raise ValueError()
     d=json.loads(self.rfile.read(size))
     if self.path=='/api/batch':
-     try:return self.reply(200,queue.add(d['sources'],d.get('titles') if isinstance(d.get('titles'),dict) else None) if d.get('action')=='add' else queue.action(d['action'],str(d['lesson'])))
+     try:
+      if d.get('action')=='courses':return self.reply(200,queue.add_courses(d['courses']))
+      if d.get('action')=='add':return self.reply(200,queue.add(d['sources'],d.get('titles') if isinstance(d.get('titles'),dict) else None))
+      return self.reply(200,queue.action(d['action'],str(d['lesson'])))
      except ValueError as e:return self.reply(400,{'error':str(e)})
     id=str(d['lesson']);valid={}
     if not id.isdigit() or not (root/id/'lesson.json').is_file():raise ValueError()

@@ -2,8 +2,8 @@
 import time, json, re, subprocess, sys, threading
 from pathlib import Path
 from replay_errors import ReplayError, MESSAGES, classify
+from school_catalog import CLASS_KEY, course_index, identify, read_cards
 
-SOURCE = re.compile(r'https://lms\.xjtu\.edu\.cn/course/(\d+)/learning-activity#/([0-9]+)\Z')
 STAGES = {'audio': '提取音频', 'frames': '提取课件候选图', 'transcribe': '语音转文字'}
 MODEL_PHASES = {'cache': '检查本地转录模型', 'huggingface': '下载转录模型 · Hugging Face',
                 'modelscope': '下载转录模型 · ModelScope', 'loading': '加载转录模型'}
@@ -22,6 +22,7 @@ class BatchQueue:
         self.model, self.deps = model, deps
         self.lock = threading.RLock()
         self.file = self.root / 'batch-queue.json'
+        self.cards = read_cards(self.root)
         self.rows = json.loads(self.file.read_text(encoding='utf8')) if self.file.exists() else []
         for row in self.rows:
             if row['state'] in ('connecting', 'ready', 'processing'):
@@ -75,19 +76,48 @@ class BatchQueue:
                             job['message'] += ' · 已识别至 %d%%' % min(100,100*status.get('processed_seconds',0)/status['duration'])
                     except (OSError, ValueError):
                         pass
-            return {'jobs': jobs, 'model_configured': bool(self.model), 'parallel_sync': 3}
+            return {'jobs': jobs, 'model_configured': bool(self.model), 'parallel_sync': 3,
+                    'courses': course_index(jobs, self.cards)}
+
+    def add_courses(self, courses):
+        """Import only a course ID and display name, never a page or media URL."""
+        if not isinstance(courses, list) or not 0 < len(courses) <= 100:
+            raise ValueError('课程列表格式无效')
+        updates = {}
+        for card in courses:
+            if not isinstance(card, dict):
+                raise ValueError('课程信息无效')
+            key, name = card.get('key'), card.get('name')
+            if (not isinstance(key, str) or not CLASS_KEY.fullmatch(key)
+                    or not isinstance(name, str) or not 0 < len(name.strip()) <= 120
+                    or re.search(r'[\x00-\x1f]|https?://|(?:token|ticket|signature)=', name, re.I)):
+                raise ValueError('课程编号或名称无效')
+            updates[key] = name.strip()
+        with self.lock:
+            merged = {**self.cards, **updates}
+            if self.cards != merged:
+                dest = self.root / 'batch-courses.json'
+                tmp = dest.with_suffix('.tmp')
+                tmp.write_text(json.dumps(merged, ensure_ascii=False), encoding='utf8')
+                tmp.replace(dest)
+                self.cards = merged
+        return self.snapshot()
 
     def add(self, sources, titles=None):
         if not isinstance(sources, list) or not 0 < len(sources) <= 100:
-            raise ValueError('每批请提交 1–100 条旧版回放链接')
+            raise ValueError('每批请提交 1–100 条回放链接')
         parsed = []
         for source in sources:
-            match = SOURCE.fullmatch(source) if isinstance(source, str) else None
-            if not match:
-                raise ValueError('仅支持旧版思源学堂的完整回放链接')
-            parsed.append((source, match[2]))
+            identity = identify(source)
+            if not identity:
+                raise ValueError('请使用思源学堂或在线学习平台的完整回放链接')
+            parsed.append((source, identity[1]))
         with self.lock:
             by_id = {row['id']: row for row in self.rows}
+            seen = {key: row['source'] for key, row in by_id.items()}
+            for source, ident in parsed:
+                if seen.setdefault(ident, source) != source:
+                    raise ValueError('同一平台的回放编号与另一门课冲突，请核对课程入口')
             for source, ident in parsed:
                 existing = by_id.get(ident)
                 if existing is not None:

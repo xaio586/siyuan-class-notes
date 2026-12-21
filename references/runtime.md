@@ -1,5 +1,7 @@
 # 运行与输出契约
 
+批处理使用 `/api/batch` 返回的字符串 `id` 作为课次目录、媒体路径和笔记编号。在线学习平台的本机编号与学校活动号不同。单独解析链接时使用 `scripts/school_catalog.py` 的 `identify(source)`，保留原始学校回放入口。
+
 ## 环境
 Python 3.10+、ffmpeg/ffprobe；导出 PPT 需要 python-pptx 与 Pillow；稳定帧需要 opencv-python、numpy；本地 ASR 需要 faster-whisper 和模型。依赖按需安装，模型路径由用户环境提供。`process_replay.py --deps DIR --model DIR` 可使用隔离依赖目录。不要假定 GPU 存在。
 

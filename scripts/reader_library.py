@@ -7,6 +7,7 @@ import warnings
 from pathlib import Path
 from tempfile import NamedTemporaryFile
 from urllib.parse import urlsplit
+from school_catalog import identify, saved_index
 
 ASSETS = Path(__file__).resolve().parents[1] / "assets"
 
@@ -85,6 +86,9 @@ def metadata(folder, lesson):
     match = re.search(r"/course/([0-9]+)(?:/|$)", source.path)
     course = str(lesson.get("course") or recording_course(folder) or re.split(r"\s*[·•｜|]\s*", lesson["title"], 1)[0]).strip()
     key = match[1] if match else str(lesson.get("course_id") or "name:" + course)
+    identity = identify(lesson.get("source"))
+    if identity:
+        key = identity[0]
     return {"id": folder.name, "course_id": key, "course": course,
             "title": str(lesson["title"]), "date": str(lesson["date"]),
             "pages": len(lesson.get("slides", []))}
@@ -92,6 +96,7 @@ def metadata(folder, lesson):
 
 def entries(root):
     items = []
+    index = saved_index(root)
     for marker in root.glob("[0-9]*/reader-entry.json"):
         folder = marker.parent
         if (not re.fullmatch("[1-9][0-9]*", folder.name)
@@ -101,6 +106,11 @@ def entries(root):
             data = json.loads(marker.read_text(encoding="utf-8"))
             if data["id"] != folder.name:
                 continue
+            group = index.get(data['course_id'])
+            if group:
+                data['course_id'] = group['key']
+                if group['name']:
+                    data['course'] = group['name']
             items.append({k: data[k] for k in ("id", "course_id", "course", "title", "date", "pages")})
         except (ValueError, OSError, KeyError, TypeError):
             continue

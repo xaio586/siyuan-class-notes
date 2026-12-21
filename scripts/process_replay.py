@@ -1,6 +1,7 @@
 """Stream audio and slide candidates without saving video; transcribe locally."""
 import os,sys,json,subprocess,argparse,html,uuid,shutil
 from pathlib import Path
+from school_catalog import player_origin
 from replay_errors import Failure, ReplayError, MESSAGES, classify
 p=argparse.ArgumentParser();p.add_argument('mode',choices=['audio','frames','transcribe']);p.add_argument('--out',required=True);p.add_argument('--deps');p.add_argument('--model');p.add_argument('--resume',action='store_true');p.add_argument('--sample-fps',type=float,default=2);a=p.parse_args()
 if not 0.2<=a.sample_fps<=10:p.error('--sample-fps must be between 0.2 and 10')
@@ -9,7 +10,8 @@ if a.deps: sys.path.insert(0,a.deps)
 def save(name,data):
     tmp=out/(name+'.tmp');tmp.write_text(json.dumps(data,ensure_ascii=False,indent=2),encoding='utf-8');tmp.replace(out/name)
 def ffinput(route):
-    return ['ffmpeg','-hide_banner','-loglevel','error','-referer','https://rms-v5.xjtu.edu.cn/','-user_agent','Mozilla/5.0','-i',os.environ['SIYUAN_'+route]]
+    url=os.environ['SIYUAN_'+route]
+    return ['ffmpeg','-hide_banner','-loglevel','error','-referer',player_origin(url),'-user_agent','Mozilla/5.0','-i',url]
 def audio():
     save('audio-status.json',{'complete':False})
     subprocess.run(ffinput('TEACHER')+['-vn','-af','aresample=16000:async=1:first_pts=0','-ac','1','-ar','16000','-c:a','libopus','-b:a','24k','-y',str(out/'audio.ogg')],check=True)
@@ -22,7 +24,8 @@ def frames():
     run=uuid.uuid4().hex[:10]
     if (out/'slides.json').exists():(out/f'slides-before-{run}.json').write_bytes((out/'slides.json').read_bytes())
     save('frames-status.json',{'complete':False,'review':'pending animation-state extraction'})
-    probe=subprocess.check_output(['ffprobe','-v','error','-referer','https://rms-v5.xjtu.edu.cn/','-user_agent','Mozilla/5.0','-select_streams','v:0','-show_entries','stream=width,height','-of','json',os.environ['SIYUAN_COMPUTER']])
+    url=os.environ['SIYUAN_COMPUTER']
+    probe=subprocess.check_output(['ffprobe','-v','error','-referer',player_origin(url),'-user_agent','Mozilla/5.0','-select_streams','v:0','-show_entries','stream=width,height','-of','json',url])
     dimensions=json.loads(probe)['streams'][0];width=dimensions['width'];height=dimensions['height']
     proc=subprocess.Popen(ffinput('COMPUTER')+['-an','-vf',f'fps={a.sample_fps}','-f','rawvideo','-pix_fmt','bgr24','pipe:1'],stdout=subprocess.PIPE,stderr=subprocess.DEVNULL)
     size=width*height*3;records=[];t=0
