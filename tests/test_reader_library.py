@@ -16,6 +16,7 @@ class ReaderLibrary(unittest.TestCase):
         result = with_video_zoom(player)
         self.assertIn('id="classroom-zoom"', result)
         self.assertEqual(with_video_zoom(result), result)
+        self.assertIn('id="classroom-zoom"', with_video_zoom(player.replace('teacher', 'computer')))
         audio = player.replace('<video id="teacher"></video>', '<audio id="offline-audio"></audio>')
         self.assertEqual(with_video_zoom(audio), audio)
 

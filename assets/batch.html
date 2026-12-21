@@ -425,13 +425,13 @@ async function connectOne(row){
  try{
   await post('/api/batch',{action:'claim',lesson:row.id});claimed=true;
   await ext('open',row.source);
-  const until=Date.now()+180000;let firstTeacher=0,media={};
+  const until=Date.now()+180000;let firstRoute=0,media={};
   while(Date.now()<until){
    await sleep(2000);const result=await ext('poll',row.source);Object.assign(media,result.media||{});
-   if(media.teacher&&!firstTeacher)firstTeacher=Date.now();
-   if(media.teacher&&(media.computer||Date.now()-firstTeacher>=45000))break;
+   if((media.teacher||media.computer)&&!firstRoute)firstRoute=Date.now();
+   if(firstRoute&&((media.teacher&&media.computer)||Date.now()-firstRoute>=45000))break;
   }
-  if(!media.teacher)throw Error('未取得老师路');
+  if(!media.teacher&&!media.computer)throw Error('未取得回放');
   await post('/api/media',{lesson:row.id,media});
   await post('/api/batch',{action:'ready',lesson:row.id});success=true;selected.delete(row.id);
  }catch(e){if(claimed)await post('/api/batch',{action:'failed',lesson:row.id}).catch(()=>{});$('status').textContent='回放 '+row.id+'：'+e.message}

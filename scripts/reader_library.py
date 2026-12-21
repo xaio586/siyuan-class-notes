@@ -43,7 +43,8 @@ def reader_html():
 def with_video_zoom(page):
     """Upgrade existing classroom players in memory, without rebuilding notes."""
     if ('id="classroom-zoom"' in page or 'class="video-head"' not in page
-            or 'id="video-refresh-script"' not in page or '<video id="teacher"' not in page):
+            or 'id="video-refresh-script"' not in page or not any(
+                f'<video id="{route}"' in page for route in ('teacher', 'computer'))):
         return page
     body, closing, tail = page.rpartition('</html>')
     if not closing:

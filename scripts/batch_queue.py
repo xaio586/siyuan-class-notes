@@ -132,10 +132,10 @@ class BatchQueue:
             elif action == 'failed':
                 if row['state'] != 'connecting':
                     raise ValueError('任务并未连接中')
-                row.update(state='failed', message='未取得老师路。请检查登录、播放器或扩展后重试')
+                row.update(state='failed', message='未取得回放。请检查登录、播放器或扩展后重试')
             elif action == 'ready':
-                if row['state'] != 'connecting' or not self.media.get(ident, {}).get('teacher'):
-                    raise ValueError('尚未取得老师路')
+                if row['state'] != 'connecting' or not any(self.media.get(ident, {}).get(k) for k in ('teacher', 'computer')):
+                    raise ValueError('尚未取得可用回放')
                 row.update(state='ready', message='已同步，等待后台处理', computer='present' if self.media[ident].get('computer') else 'unknown')
                 path = self.root / ident / 'lesson.json'
                 lesson = json.loads(path.read_text(encoding='utf8'))
@@ -157,7 +157,11 @@ class BatchQueue:
         env = dict(os.environ)
         # Children use loopback proxy: signed addresses never appear in argv or logs.
         for route in ('teacher', 'computer'):
-            env['SIYUAN_' + route.upper()] = 'http://127.0.0.1:18768/media/' + folder.name + '/' + route
+            key = 'SIYUAN_' + route.upper()
+            if self.media.get(folder.name, {}).get(route):
+                env[key] = 'http://127.0.0.1:18768/media/' + folder.name + '/' + route
+            else:
+                env.pop(key, None)
         result = subprocess.run(command, env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         if result.returncode in MESSAGES:
             raise ReplayError(result.returncode)

@@ -12,8 +12,9 @@ def ffinput(route):
     return ['ffmpeg','-hide_banner','-loglevel','error','-referer','https://rms-v5.xjtu.edu.cn/','-user_agent','Mozilla/5.0','-i',os.environ['SIYUAN_'+route]]
 def audio():
     save('audio-status.json',{'complete':False})
-    subprocess.run(ffinput('TEACHER')+['-vn','-af','aresample=16000:async=1:first_pts=0','-ac','1','-ar','16000','-c:a','libopus','-b:a','24k','-y',str(out/'audio.ogg')],check=True)
-    save('audio-status.json',{'complete':True})
+    from replay_audio import extract_audio
+    source = extract_audio(out, os.getenv('SIYUAN_TEACHER'), os.getenv('SIYUAN_COMPUTER'))
+    save('audio-status.json', {'complete': True, 'source': source})
     print('Audio ready',flush=True)
 def frames():
     import cv2,numpy as np

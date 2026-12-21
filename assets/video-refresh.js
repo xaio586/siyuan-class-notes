@@ -18,6 +18,7 @@ while(Date.now()<deadline){
 await new Promise(r=>setTimeout(r,1500));const result=await ext('poll',source),fresh=Object.fromEntries(Object.entries(result.media||{}).filter(([id])=>!applied.has(id)));
 if(Object.keys(fresh).length){const r=await fetch('/api/media',{method:'POST',headers:{'Content-Type':'application/json','X-Session':token},body:JSON.stringify({lesson,media:fresh})});if(!r.ok)throw Error('本机服务未接受视频源');
 for(const id of Object.keys(fresh)){const v=document.getElementById(id);if(!v)continue;applied.add(id);v.addEventListener('loadedmetadata',()=>{v.currentTime=Math.min(times[id],v.duration);if(v===active){status.textContent='视频已更新，已恢复播放位置';if(playing)v.play().catch(()=>{});}},{once:true});v.src='/media/'+lesson+'/'+id;v.load();}}
+if(typeof DATA!=='undefined'&&DATA.screen_audio&&applied.has('computer'))break;
 if(applied.size===2||(typeof DATA!=='undefined'&&DATA.has_computer===false&&applied.has('teacher')))break;
 }
 if(!applied.has(active.id))throw Error('未取得当前路视频。请确认原回放已加载；若仍失败，此播放器尚需适配。');

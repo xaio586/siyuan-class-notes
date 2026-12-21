@@ -48,6 +48,21 @@ class QueueTests(unittest.TestCase):
         self.assertEqual(self.q.rows[0]['computer'],'unknown')
         self.assertEqual(self.q.rows[0]['state'],'review')
         self.assertNotIn('SECRET',self.q.file.read_text(encoding='utf8'))
+    def test_computer_only_uses_local_proxy_without_inherited_teacher(self):
+        self.q.add([source('10')])
+        self.q.action('claim', '10')
+        self.media['10'] = {'computer': 'https://media.xjtu.edu.cn/SECRET'}
+        self.q.action('ready', '10')
+        with patch.dict('os.environ', SIYUAN_TEACHER='stale'), patch('subprocess.run') as run:
+            run.return_value.returncode = 0
+            self.q.run_stage('audio', self.root / '10')
+            env = run.call_args.kwargs['env']
+            self.assertNotIn('SIYUAN_TEACHER', env)
+            self.assertEqual(env['SIYUAN_COMPUTER'], 'http://127.0.0.1:18768/media/10/computer')
+        self.q.step()
+        self.assertEqual(self.calls, ['audio', 'frames', 'transcribe'])
+        self.assertNotIn('SECRET', self.q.file.read_text(encoding='utf8'))
+
     def test_dual_and_resume(self):
         self.connect();self.media['10']['computer']='https://media.xjtu.edu.cn/computer'
         folder=self.root/'10'

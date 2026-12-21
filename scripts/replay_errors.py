@@ -15,9 +15,11 @@ class Failure(IntEnum):
     MODEL_OFFLINE = 28
     MODEL_CHECK = 29
     FRAME_WRITE = 30
+    NO_AUDIO = 31
 
 
 MESSAGES = {
+    Failure.NO_AUDIO: '未取得老师路，电脑路也未检出完整音视频流，请检查回放后重新连接',
     Failure.DEPENDENCY: '缺少依赖或运行库，请检查本机 Python 环境和 --deps 目录',
     Failure.FFMPEG: '找不到 FFmpeg 或 ffprobe，请检查安装和 PATH',
     Failure.PERMISSION: '文件被占用或没有写入权限，请关闭占用文件的程序并检查目录权限',

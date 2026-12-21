@@ -8,6 +8,12 @@ p=argparse.ArgumentParser();p.add_argument('--out',required=True);args=p.parse_a
 ROOT=Path(args.out).resolve()
 TEMPLATE=Path(__file__).resolve().parents[1]/'assets'/'classroom.html'
 data=json.loads((ROOT/'lesson.json').read_text(encoding='utf8'))
+audio_status = ROOT / 'audio-status.json'
+if audio_status.exists():
+    audio = json.loads(audio_status.read_text(encoding='utf8'))
+    if audio.get('complete') and audio.get('source') == 'computer':
+        data.update(screen_audio=True, has_computer=True, offset=0, offset_verified=True)
+        data.pop('computer_audio_end', None)
 if ROOT.name.isdigit():
     data.setdefault('media_prefix','/media/'+ROOT.name)
 s=TEMPLATE.read_text(encoding='utf8');style=re.search(r'<style>([\s\S]*?)</style>',s).group(1)
@@ -36,7 +42,7 @@ for(const s of DATA.slides){const section=document.createElement('section');sect
 function drawTranscript(){const query=$('search').value.trim();$('utterances').replaceChildren(...transcript.filter(s=>!query||s.text.includes(query)).map(s=>{const d=document.createElement('div');d.className='utterance';const b=document.createElement('button');b.className='stamp';b.textContent=fmt(s.start)+' ↗';b.onclick=()=>seek(s.start);const p=document.createElement('p');p.textContent=s.text;d.append(b,p);if(s.timing_note){const note=document.createElement('small');note.textContent=s.timing_note;note.className='error';d.append(note)}return d}))}
 $('search').oninput=drawTranscript;
 async function refresh(){try{let r=await fetch('transcript-reviewed.json',{cache:'no-store'});if(!r.ok)r=await fetch('transcript.json',{cache:'no-store'});if(!r.ok)throw 0;const rows=await r.json();const sig=JSON.stringify(rows);if(sig!==signature){signature=sig;transcript=rows;drawTranscript()}let complete=false;const st=await fetch('transcript-status.json',{cache:'no-store'});if(st.ok)complete=(await st.json()).complete;$('transcript-status').textContent=(complete?'完整音频已机器转录':'转录进行中')+' · 已覆盖至 '+fmt(rows.at(-1)?.end||0)+' · 机器转录，专业术语及数字请结合原声核对';}catch{$('transcript-status').textContent='本地转录处理中，稍后自动更新'}if(!$('spoken-notes')||$('spoken-notes').querySelector('.note-section'))return;try{const n=await fetch('spoken-notes.html',{cache:'no-store'});if(n.ok)$('spoken-notes').innerHTML=await n.text()}catch{}}
-['teacher','computer'].forEach(id=>{$(id).ontimeupdate=()=>{if(id!==route)return;position=$(id).currentTime+(id==='computer'?DATA.offset:0);$('clock').textContent=fmt(position);const i=events.findLastIndex(e=>e.t<=position);if(i!==activeEvent){activeEvent=i;renderEvents()}};$(id).onerror=()=>{if(id!==route)return;$('status').textContent='媒体连接失败，请点击更新视频。'}});if(DATA.has_computer===false){$('computer').removeAttribute('src');document.querySelector('[data-route=computer]').disabled=true;document.querySelector('[data-route=computer]').textContent='无电脑路';switchRoute('teacher',false)}renderEvents();refresh();setInterval(refresh,15000);
+['teacher','computer'].filter(id=>$(id)).forEach(id=>{$(id).ontimeupdate=()=>{if(id!==route)return;position=$(id).currentTime+(id==='computer'?DATA.offset:0);$('clock').textContent=fmt(position);const i=events.findLastIndex(e=>e.t<=position);if(i!==activeEvent){activeEvent=i;renderEvents()}};$(id).onerror=()=>{if(id!==route)return;$('status').textContent='媒体连接失败，请点击更新视频。'}});if(DATA.has_computer===false){$('computer').removeAttribute('src');document.querySelector('[data-route=computer]').disabled=true;document.querySelector('[data-route=computer]').textContent='无电脑路';switchRoute('teacher',false)}renderEvents();refresh();setInterval(refresh,15000);
 </script></html>'''
 notes=ROOT/'notes.html'
 if not notes.exists(): raise ValueError('Create evidence-grounded notes.html before building')
@@ -58,6 +64,10 @@ if data.get('audio_quality')=='limited':
 page=page.replace('__DATA__',json.dumps(public_data,ensure_ascii=False).replace('<','\\u003c'))
 if data.get('media_prefix'):
     page=page.replace('/media/teacher',html.escape(data['media_prefix'],quote=True)+'/teacher').replace('/media/computer',html.escape(data['media_prefix'],quote=True)+'/computer')
+if data.get('screen_audio'):
+    page = page.replace('<button data-route="teacher">老师路</button>', '')
+    page = re.sub(r'<video id="teacher"[^>]*></video>', '', page)
+    page = page.replace('统一以老师路起点计时 · 电脑路偏移 0 秒', '电脑路画面与原声共用时间轴')
 if data.get('has_computer') is False:
     page=page.replace('统一以老师路起点计时 · 电脑路偏移 '+str(round(data['offset'],1))+' 秒','以回放起点计时 · 本节不提取课件')
     page=page.replace('<button data-tab="slides">课件原图</button>','')
