@@ -93,6 +93,13 @@ function replay(c,n,name,date='2026-11-09',room='北楼-108'){
  assert.equal(await page.locator('#open-reader').getAttribute('href'),'/0/library.html#121');
  assert.equal(await page.locator('.job[data-state="finished"] .read-note').count(),1);
  assert.equal(await page.locator('.job[data-state="review"] .read-note').count(),0);
+ const entry=page.locator('.job[data-state="finished"] a.state');
+ assert.equal(await entry.textContent(),'已整理 · 可阅读');
+ assert.equal(await page.locator('.job[data-state="review"] a.state').count(),0);
+ await page.context().route('**/0/library.html',r=>r.fulfill({contentType:'text/html',body:'<title>笔记</title>'}));
+ const [reader]=await Promise.all([page.waitForEvent('popup'),entry.click()]);
+ await reader.waitForURL('http://localhost:49876/0/library.html#121');
+ await reader.close();
  await checkSelection(123,'all');
  await all.click();await checkSelection(0,'none');
  await all.click();await checkSelection(123,'all');

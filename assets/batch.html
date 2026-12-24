@@ -49,13 +49,14 @@ details{margin-top:12px}summary{cursor:pointer;color:#a6bde2;font-size:14px;widt
 #select-all[data-state=some] i::after{content:"";width:8px;height:2px;background:currentColor}
 #select-all[data-state=all] i{background:#99bfff;border-color:#99bfff}
 #select-all[data-state=all] i::after{content:"";width:4px;height:8px;border:solid #17283e;border-width:0 2px 2px 0;transform:translateY(-1px) rotate(45deg)}
-.job{border-top:1px solid var(--line);padding:16px 0 12px}.job label{display:flex;gap:11px;align-items:baseline;cursor:pointer;overflow-wrap:anywhere}.job input{margin:0;flex:none;align-self:flex-start;margin-top:4px;width:16px;height:16px;accent-color:#699bff}
+.job{border-top:1px solid var(--line);padding:16px 0 12px}.job-heading{display:flex;gap:11px;align-items:baseline;overflow-wrap:anywhere}.job label{cursor:pointer}.job input{margin:0;flex:none;align-self:flex-start;margin-top:4px;width:16px;height:16px;accent-color:#699bff}
 .job .jobmeta{display:flex;align-items:center;flex-wrap:wrap;gap:14px;margin:8px 0 0 27px;font-size:13px}.job button{padding:5px 10px;font-size:13px}
 .job .state{color:#b1c4db;font-size:14px;margin-left:8px}.job[data-state=review] .state{color:#8adabe}.job[data-state=failed] .state{color:#ffb092}
 .empty{padding:26px 5px 10px;text-align:center;color:var(--soft);border-top:1px solid var(--line)}
 @media(max-width:850px){body{padding:20px 13px}h1{font-size:23px}.workspace{grid-template-columns:1fr;gap:12px;margin-top:16px}aside{position:static;max-height:none;padding:14px}aside h2{font-size:17px;margin:0 4px 8px}#courses{display:flex;overflow:auto}#courses button{flex:none;min-height:40px}#side-info{display:none}section{padding:16px}.job .jobmeta{gap:9px}#courses button::before{display:none}}
 #open-reader:not([hidden]){display:inline-flex;margin-top:14px;background:#c3b2ff;color:#201b31;border-radius:10px;font-weight:600;padding:9px 16px;text-decoration:none}
 .job[data-state=finished] .state,.job .read-note{color:#86dec5}.job .read-note{font-weight:600}
+.job a.state{text-underline-offset:.18em}.job a.state:hover{text-decoration-thickness:2px}.job a.state:focus-visible{outline:2px solid currentColor;outline-offset:3px}
 </style>
 <header><h1>思源课堂 · 批量处理</h1><p>最多同时连接 3 节回放，后台逐节提取和转录。整理完成后，在同一页切换课程和课次。</p></header>
 <a id="open-reader" href="/0/library.html" target="_blank" rel="noopener" hidden></a>
@@ -362,8 +363,10 @@ function jobElement(row){
  d.dataset.state=done?'finished':row.state;
  const c=document.createElement('input');c.type='checkbox';c.checked=selected.has(row.id);c.disabled=!available.has(row.id);
  c.onchange=()=>{if(c.checked)selected.add(row.id);else selected.delete(row.id);updateCount()};
- const label=document.createElement('label'),title=document.createElement('span'),state=document.createElement('span');
- state.className='state';state.textContent=done?'已整理 · 可阅读':row.message;title.append(row.title||'回放 '+row.id,state);label.append(c,title);
+ const heading=document.createElement('div');heading.className='job-heading';
+ const title=document.createElement('span'),label=document.createElement('label');
+ c.id='job-select-'+row.id;label.htmlFor=c.id;label.textContent=row.title||'回放 '+row.id;
+ title.append(label);heading.append(c,title);
  const meta=document.createElement('div');meta.className='jobmeta';
  for(const source of [row.source,row.alternative].filter(Boolean)){
   const a=document.createElement('a');a.href=source;a.target='_blank';a.rel='noopener';
@@ -373,6 +376,13 @@ function jobElement(row){
  if(finished.has(String(row.id))){
   const link=document.createElement('a');link.textContent='打开笔记 ↗';link.className='read-note';
   link.href='/0/library.html#'+row.id;link.target='_blank';link.rel='noopener';meta.prepend(link);
+  if(done){
+   const entry=link.cloneNode(false);entry.className='state';entry.textContent='已整理 · 可阅读';
+   entry.setAttribute('aria-label',label.textContent+'，已整理 · 可阅读');title.append(entry);
+  }
+ }
+ if(!done){
+  const state=document.createElement('span');state.className='state';state.textContent=row.message;label.append(state);
  }
  if(row.can_transcribe&&(row.state==='failed'||(row.state==='queued'&&!running))){
   const b=document.createElement('button');b.textContent='仅补转录';
@@ -399,7 +409,7 @@ function jobElement(row){
  for(const [k,name] of [['audio','音频'],['frames','抽帧'],['transcribe','转录']]){
   if(Number.isFinite(row.elapsed?.[k]))small.textContent+=' · '+name+(k==='transcribe'&&row.device?((row.device==='cuda'?' GPU':' CPU')+' '+(row.model||'')):'')+'耗时 '+row.elapsed[k]+' 秒';
  }
- meta.append(small);d.append(label,meta);return d;
+ meta.append(small);d.append(heading,meta);return d;
 }
 function render(jobs,courses={}){
  const signature=JSON.stringify([jobs,courses,$('sort-order').value,running,[...finished],recentCourse,[...visibleSources]]);
