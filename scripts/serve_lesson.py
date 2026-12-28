@@ -117,7 +117,7 @@ def main():
     p.exit(1,'18768 端口已占用，未改动原队列。'+(report['message'] if report['state']!='current' else '请核对原输出目录及服务类型。')+'\n')
   except (OSError,service_update.UpdateError) as exc:p.exit(1,str(exc)+'\n')
  with http:
-  queue=BatchQueue(root,MEDIA,None if a.model=="none" else a.model,a.deps);queue.start()
+  queue=BatchQueue(root,MEDIA,None if a.model=="none" else a.model,a.deps,media_errors=Handler.media_errors);queue.start()
   print(origin+('/batch.html' if a.batch else '/'+a.lesson+'/index.html'),flush=True)
   http.serve_forever()
  if version.restarting:

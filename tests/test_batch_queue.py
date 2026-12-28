@@ -142,4 +142,20 @@ class QueueTests(unittest.TestCase):
         self.q.action('ready','10');self.q.step()
         self.assertEqual(self.q.rows[0]['state'],'failed')
 
+    def test_worker_media_error_survives_refresh(self):
+        self.connect()
+        self.q.runner=self.q.run_stage
+        def fail(*args, **kwargs):
+            self.q.media_errors['10','teacher']='媒体请求被拒绝（HTTP 403）'
+            return type('Result', (), {'returncode':1})()
+        with patch('batch_queue.subprocess.run', side_effect=fail):
+            self.q.step()
+            self.assertEqual(self.q.rows[0]['state'],'queued')
+            self.q.action('claim','10')
+            self.media['10']={'teacher':'https://media.xjtu.edu.cn/new'}
+            self.q.action('ready','10')
+            self.q.step()
+        self.assertIn('HTTP 403', self.q.rows[0]['message'])
+        self.assertFalse(self.q.media_errors)
+
 if __name__=='__main__':unittest.main()

@@ -11,7 +11,11 @@ def save(name,data):
     tmp=out/(name+'.tmp');tmp.write_text(json.dumps(data,ensure_ascii=False,indent=2),encoding='utf-8');tmp.replace(out/name)
 def ffinput(route):
     url=os.environ['SIYUAN_'+route]
-    return ['ffmpeg','-hide_banner','-loglevel','error','-referer',player_origin(url),'-user_agent','Mozilla/5.0','-i',url]
+    return ['ffmpeg','-hide_banner','-loglevel','error',*http_options(url),'-i',url]
+
+def http_options(url):
+    agent='SiyuanClassWorker' if url.startswith('http://127.0.0.1:18768/media/') else 'Mozilla/5.0'
+    return ['-referer',player_origin(url),'-user_agent',agent]
 def audio():
     save('audio-status.json',{'complete':False})
     subprocess.run(ffinput('TEACHER')+['-vn','-af','aresample=16000:async=1:first_pts=0','-ac','1','-ar','16000','-c:a','libopus','-b:a','24k','-y',str(out/'audio.ogg')],check=True)
@@ -25,7 +29,7 @@ def frames():
     if (out/'slides.json').exists():(out/f'slides-before-{run}.json').write_bytes((out/'slides.json').read_bytes())
     save('frames-status.json',{'complete':False,'review':'pending animation-state extraction'})
     url=os.environ['SIYUAN_COMPUTER']
-    probe=subprocess.check_output(['ffprobe','-v','error','-referer',player_origin(url),'-user_agent','Mozilla/5.0','-select_streams','v:0','-show_entries','stream=width,height','-of','json',url])
+    probe=subprocess.check_output(['ffprobe','-v','error',*http_options(url),'-select_streams','v:0','-show_entries','stream=width,height','-of','json',url])
     dimensions=json.loads(probe)['streams'][0];width=dimensions['width'];height=dimensions['height']
     proc=subprocess.Popen(ffinput('COMPUTER')+['-an','-vf',f'fps={a.sample_fps}','-f','rawvideo','-pix_fmt','bgr24','pipe:1'],stdout=subprocess.PIPE,stderr=subprocess.DEVNULL)
     size=width*height*3;records=[];t=0

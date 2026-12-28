@@ -8,6 +8,9 @@ STAGES = {'audio': '提取音频', 'frames': '提取课件候选图', 'transcrib
 MODEL_PHASES = {'cache': '检查本地转录模型', 'huggingface': '下载转录模型 · Hugging Face',
                 'modelscope': '下载转录模型 · ModelScope', 'loading': '加载转录模型'}
 
+class SchoolMediaError(Exception):
+    """Contains only a fixed, sanitized diagnostic from the local media proxy."""
+
 
 def complete(folder, name):
     try:
@@ -17,8 +20,9 @@ def complete(folder, name):
         return False
 
 class BatchQueue:
-    def __init__(self, root, media, model=None, deps=None, runner=None):
+    def __init__(self, root, media, model=None, deps=None, runner=None, media_errors=None):
         self.root, self.media = Path(root), media
+        self.media_errors = {} if media_errors is None else media_errors
         self.model, self.deps = model, deps
         self.lock = threading.RLock()
         self.file = self.root / 'batch-queue.json'
@@ -188,10 +192,16 @@ class BatchQueue:
         # Children use loopback proxy: signed addresses never appear in argv or logs.
         for route in ('teacher', 'computer'):
             env['SIYUAN_' + route.upper()] = 'http://127.0.0.1:18768/media/' + folder.name + '/' + route
+        key = (folder.name, 'teacher' if mode == 'audio' else 'computer')
+        if mode != 'transcribe':
+            self.media_errors.pop(key, None)
         result = subprocess.run(command, env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        media_error = self.media_errors.pop(key, None) if mode != 'transcribe' else None
         if result.returncode in MESSAGES:
             raise ReplayError(result.returncode)
         if result.returncode:
+            if media_error:
+                raise SchoolMediaError(media_error)
             raise RuntimeError(mode)
 
     def step(self):
@@ -249,6 +259,8 @@ class BatchQueue:
                     row.update(state='queued', message=STAGES[mode]+'失败，等待自动刷新视频源', refresh_attempts=row.get('refresh_attempts', 0)+1)
                 else:
                     hint = '请检查音频、模型和运行环境' if mode == 'transcribe' else '请检查学校回放是否可播放和 FFmpeg 是否可用'
+                    if isinstance(exc, SchoolMediaError):
+                        hint = str(exc)
                     message = STAGES[mode]+'失败 · '+MESSAGES.get(reason, hint)+'。已保留完成的素材。'
                     row.update(state='failed', failed_stage=mode, message=message)
                 self.save()
